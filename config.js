@@ -11,8 +11,8 @@ supabaseAnonKey: 'sb_publishable_jLjb4YK0_Wq_DTBEWsi84g_LdpdFCZO',
   // Coordonnées affichées sur le site
   whatsapp: '224622493301', // numéro WhatsApp principal, chiffres seulement (ex. 224620123456)
   phone: '+224 628 70 83 70',
-  address: '[Telimele], [Barkere], Kindia',
-  mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Conakry',
+  address: 'Telimele, Barkere, Kindia',
+  mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Teliemele',
   legal: 'RCCM [N°xxxx] · NIF [N°]',
   adminUrl: 'vendeur.html'  // lien « Espace gestion » du pied de page
 };
