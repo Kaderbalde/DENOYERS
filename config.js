@@ -5,14 +5,14 @@
    ========================================================= */
 window.DENOYERS_CONFIG = {
   // Supabase : Project Settings > API (Project URL et clé "anon public")
-  supabaseUrl: '',          // ex. 'https://abcdefgh.supabase.co'
-  supabaseAnonKey: '',      // ex. 'eyJhbGciOi...'
+supabaseUrl: 'https://caqblhmlgpthaikblugg.supabase.co',
+supabaseAnonKey: 'sb_publishable_jLjb4YK0_Wq_DTBEWsi84g_LdpdFCZO',
 
   // Coordonnées affichées sur le site
-  whatsapp: '224XXXXXXXXX', // numéro WhatsApp principal, chiffres seulement (ex. 224620123456)
-  phone: '+224 XXX XX XX XX',
-  address: '[Adresse du dépôt], [repère connu], Conakry',
+  whatsapp: '224622493301', // numéro WhatsApp principal, chiffres seulement (ex. 224620123456)
+  phone: '+224 628 70 83 70',
+  address: '[Telimele], [Barkere], Kindia',
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Conakry',
-  legal: 'RCCM [N°] · NIF [N°]',
+  legal: 'RCCM [N°xxxx] · NIF [N°]',
   adminUrl: 'vendeur.html'  // lien « Espace gestion » du pied de page
 };
