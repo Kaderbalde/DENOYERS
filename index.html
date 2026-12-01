@@ -478,6 +478,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
         <div class="field"><label for="oDate">Livraison souhaitée</label><select id="oDate"><option>Dès que possible</option><option>Demain matin</option><option>Demain après-midi</option><option>Autre date (à préciser)</option></select></div>
         <div class="field"><label for="oPay">Paiement à la livraison</label><select id="oPay"><option>Espèces</option><option>Orange Money</option><option>MTN Mobile Money</option><option>Virement</option></select></div>
       </div>
+      <p class="small" id="oFid" hidden style="margin:0;background:#FFEDD5;border-radius:8px;padding:10px 12px;color:#9A3412"></p>
       <div class="field" id="oMagField" hidden><label for="oMag">Magasin qui prépare votre commande</label><select id="oMag"></select></div>
       <div class="err" id="oErr" hidden></div>
       <button class="btn btn-green">Valider et envoyer sur WhatsApp</button>
@@ -805,10 +806,16 @@ function chargerDonnees() {
   s.onload = async () => {
     try {
       SB = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, { auth: { persistSession: false } });
-      const [p, m] = await Promise.all([
+      const [p, m, f] = await Promise.all([
         SB.from('produits').select('*').eq('actif', true).order('rang'),
-        SB.from('magasins').select('id,nom,adresse,telephone,whatsapp').eq('actif', true).order('nom')
+        SB.from('magasins').select('id,nom,adresse,telephone,whatsapp').eq('actif', true).order('nom'),
+        SB.from('parametres').select('*').maybeSingle()
       ]);
+      if (!f.error && f.data && f.data.fidelite_active) {
+        const r = f.data, remise = r.remise_type === 'pourcent' ? r.remise_valeur + ' %' : fmt(r.remise_valeur);
+        $('#oFid').innerHTML = `⭐ <b>Programme fidélité :</b> votre numéro de téléphone vous fait gagner 1 point par tranche de ${fmt(r.tranche_gnf)} achetée (points crédités à la livraison). Dès ${r.seuil_points} points : ${remise} de remise en magasin.`;
+        $('#oFid').hidden = false;
+      }
       if (!p.error && p.data.length) {
         PRODUCTS = p.data.map(r => ({ id: r.id, cat: r.categorie, name: r.nom, desc: r.description || '', price: r.prix, unit: r.unite, min: 1, rank: r.rang, ill: ILL_CAT[r.categorie] || 'outil', tint: TINT_CAT[r.categorie] || '#E7E5E4' }));
         renderHome(); refreshCart();

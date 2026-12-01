@@ -83,6 +83,29 @@ tr:last-child td{border-bottom:0}
 .order ul{margin:6px 0 0;padding-left:18px}
 .order .acts{display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:170px}
 .empty{padding:30px;text-align:center;color:var(--muted)}
+.kpi span{display:block;margin-top:4px}
+.kpi b{font-size:24px;white-space:nowrap}
+.kpi.big b{color:var(--orange-ink)}
+.bar{display:inline-block;width:100%;height:8px;background:#F3F4F6;border-radius:6px;overflow:hidden;vertical-align:middle}
+.bar i{display:block;height:100%;background:var(--orange);border-radius:6px}
+.podium{display:flex;align-items:center;gap:16px;padding:16px 20px;margin-bottom:16px;background:linear-gradient(90deg,#111827,#1F2937);color:#fff}
+.podium .trophy{font-size:40px}
+.podium small{color:#FDBA74;font-weight:700;display:block}
+.podium b{display:block;font-family:Montserrat,sans-serif;font-size:22px}
+.podium span{color:#D1D5DB;font-size:14px}
+.chart{display:flex;align-items:flex-end;gap:4px;height:180px;padding-top:8px}
+.chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;min-width:0}
+.chart .stack{flex:1;width:100%;max-width:38px;display:flex;flex-direction:column;justify-content:flex-end}
+.chart .stack i{display:block;width:100%}
+.chart .stack i.c,.legend i.c{background:var(--orange)}
+.chart .stack i.l,.legend i.l{background:#111827}
+.chart .stack i:last-child{border-radius:4px 4px 0 0}
+.chart small{font-size:10px;color:var(--muted);white-space:nowrap;height:14px}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.fid{background:#FFF7ED;border:1px solid #FED7AA;border-radius:var(--r-sm);padding:12px;display:flex;flex-direction:column;gap:6px}
+.chk{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--orange)}
 .ticket{border:1px dashed #D1D5DB;border-radius:var(--r-sm);padding:12px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:var(--r-sm);z-index:50;box-shadow:0 10px 30px rgba(0,0,0,.25);opacity:0;visibility:hidden;transition:opacity .2s}
 .toast.on{opacity:1;visibility:visible}
@@ -193,7 +216,7 @@ async function q(promise) { const { data, error } = await promise; if (error) th
 if (!CFG.supabaseUrl || !CFG.supabaseAnonKey || !window.supabase) { show('vSetup'); throw new Error('config'); }
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
 
-const S = { user: null, profil: null, magasins: [], produits: [], vendeurs: [], mag: '', tab: 'tableau', filtre: 'nouvelle', ticket: [] };
+const S = { user: null, profil: null, magasins: [], produits: [], vendeurs: [], params: null, mag: '', tab: 'tableau', filtre: 'nouvelle', periode: '7j', ticket: [] };
 const estAdmin = () => S.profil && S.profil.role === 'admin';
 
 sb.auth.onAuthStateChange((evt, session) => {
@@ -213,6 +236,7 @@ async function demarrer() {
   S.magasins = await q(sb.from('magasins').select('*').order('nom'));
   S.produits = await q(sb.from('produits').select('*').order('rang'));
   if (estAdmin()) S.vendeurs = await q(sb.from('profils').select('*').order('nom'));
+  try { S.params = await q(sb.from('parametres').select('*').maybeSingle()); } catch (e) { S.params = null; }
   S.mag = estAdmin() ? (sessionStorageGet('mag') || '') : S.profil.magasin_id;
   $('#whoName').textContent = S.profil.nom + (estAdmin() ? ' · Admin' : '');
   rendreMagasin(); rendreOnglets(); show('vApp'); afficher();
@@ -243,7 +267,7 @@ $('#loginForm').onsubmit = async e => {
       msg($('#lMsg'), 'Si ce compte existe, un lien a été envoyé par e-mail.', true);
     } else {
       await q(sb.auth.signInWithPassword({ email, password: pass }));
-      Object.assign(S, { tab: 'tableau', filtre: 'nouvelle', ticket: [], mag: '' });
+      Object.assign(S, { tab: 'tableau', filtre: 'nouvelle', periode: '7j', ticket: [], mag: '', rechClient: '' });
       await demarrer();
     }
   } catch (err) { msg($('#lMsg'), erreur(err)); }
@@ -269,7 +293,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['clients', 'Clients & fidélité'],
   ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -281,7 +305,10 @@ $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) re
 async function afficher() {
   rendreOnglets(S._nNouv);
   const v = $('#view'); v.innerHTML = '<p class="muted">Chargement…</p>';
-  try { await VUES[S.tab](v); } catch (err) { v.innerHTML = `<div class="err">${esc(erreur(err))}</div>`; }
+  try { await VUES[S.tab](v); } catch (err) {
+    const m = erreur(err), manque = /stats_periode|enregistrer_vente|tickets|clients|parametres|schema cache|does not exist/i.test(m);
+    v.innerHTML = `<div class="err">${manque ? 'La mise à jour de la base n\'est pas encore installée : exécutez le fichier <b>supabase/fidelite-stats.sql</b> dans Supabase (SQL Editor), puis rechargez la page.' : esc(m)}</div>`;
+  }
   window.scrollTo(0, 0);
 }
 const filtreMag = req => S.mag ? req.eq('magasin_id', S.mag) : req;
@@ -294,32 +321,107 @@ function exigeMagasin(v, quoi) {
 /* ---------------- Vues ---------------- */
 const VUES = {};
 
+const PERIODES = [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['30j', '30 jours'], ['mois', 'Ce mois'], ['moisprec', 'Mois dernier'], ['annee', 'Cette année']];
+function bornes(p) {
+  const n = new Date(), j = new Date(n); j.setHours(0, 0, 0, 0);
+  let deb = j, fin = new Date(n.getTime() + 60000);
+  if (p === '7j') deb = new Date(j.getTime() - 6 * 864e5);
+  else if (p === '30j') deb = new Date(j.getTime() - 29 * 864e5);
+  else if (p === 'mois') deb = new Date(n.getFullYear(), n.getMonth(), 1);
+  else if (p === 'moisprec') { deb = new Date(n.getFullYear(), n.getMonth() - 1, 1); fin = new Date(n.getFullYear(), n.getMonth(), 1); }
+  else if (p === 'annee') deb = new Date(n.getFullYear(), 0, 1);
+  return [deb.toISOString(), fin.toISOString()];
+}
+const rpc = (nom, args) => q(sb.rpc(nom, args));
+const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+const barre = (v, max) => `<span class="bar"><i style="width:${max ? Math.max(2, Math.round(v * 100 / max)) : 0}%"></i></span>`;
+const libRemise = () => S.params ? (S.params.remise_type === 'pourcent' ? S.params.remise_valeur + ' %' : gnf(S.params.remise_valeur)) : '';
+
+function graphique(parJour) {
+  let pts = parJour.map(d => ({ cle: d.jour, c: Number(d.comptoir), l: Number(d.commandes) }));
+  let mensuel = false;
+  if (pts.length > 62) {               // au-delà de 2 mois : un bâton par mois
+    const m = {}; pts.forEach(d => { const k = d.cle.slice(0, 7); m[k] = m[k] || { cle: k, c: 0, l: 0 }; m[k].c += d.c; m[k].l += d.l; });
+    pts = Object.values(m); mensuel = true;
+  }
+  if (pts.length < 2) return '';
+  const max = Math.max(...pts.map(d => d.c + d.l), 1);
+  const lib = d => mensuel ? new Date(d.cle + '-01').toLocaleDateString('fr-FR', { month: 'short' }) : new Date(d.cle).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+  const pas = Math.ceil(pts.length / 10);
+  return `<div class="card panel"><h2>Évolution du chiffre d'affaires</h2>
+    <div class="chart" role="img" aria-label="Chiffre d'affaires par ${mensuel ? 'mois' : 'jour'}">${pts.map((d, i) => `<div class="col" title="${lib(d)} : ${gnf(d.c + d.l)} (comptoir ${gnf(d.c)}, commandes ${gnf(d.l)})"><div class="stack"><i class="l" style="height:${d.l * 100 / max}%"></i><i class="c" style="height:${d.c * 100 / max}%"></i></div><small>${i % pas === 0 ? lib(d) : ''}</small></div>`).join('')}</div>
+    <div class="legend"><span><i class="c"></i>Ventes comptoir</span><span><i class="l"></i>Commandes livrées</span></div></div>`;
+}
+
 VUES.tableau = async v => {
-  const [cmds, ventes, stocks] = await Promise.all([
+  const [deb, fin] = bornes(S.periode);
+  const [st, cmds, stocks] = await Promise.all([
+    rpc('stats_periode', { p_debut: deb, p_fin: fin, p_mag: S.mag || null }),
     q(filtreMag(sb.from('commandes').select('*')).in('statut', ['nouvelle', 'confirmee']).order('created_at', { ascending: false }).limit(100)),
-    q(filtreMag(sb.from('ventes').select('*')).gte('created_at', debutJour())),
     q(filtreMag(sb.from('stocks').select('*')))
   ]);
   const nouv = cmds.filter(c => c.statut === 'nouvelle');
   S._nNouv = nouv.length; rendreOnglets(S._nNouv);
-  const alertes = stocks.filter(s => Number(s.quantite) <= Number(s.seuil_alerte));
-  const caJour = ventes.reduce((t, x) => t + x.total, 0);
-  const parMag = {};
-  if (estAdmin() && !S.mag) ventes.forEach(x => parMag[x.magasin_id] = (parMag[x.magasin_id] || 0) + x.total);
+  const alertes = stocks.filter(s => Number(s.quantite) <= Number(s.seuil_alerte) && (S.produits.find(p => p.id === s.produit_id) || {}).actif);
+  const co = st.comptoir, cm = st.commandes, fi = st.fidelite;
+  const caTotal = Number(co.ca) + Number(cm.ca_livrees);
+  const libP = (PERIODES.find(p => p[0] === S.periode) || [])[1];
+  const vend = st.par_vendeur.filter(x => x.vendeur_id);
+  const moi = vend.find(x => x.vendeur_id === S.user.id);
+  const top = vend[0];
+  const maxProd = Math.max(...st.top_produits.map(p => Number(p.montant)), 1);
+  const maxVend = Math.max(...vend.map(x => Number(x.total)), 1);
   v.innerHTML = `
-    <div class="head"><h1>${S.mag ? esc(nomMagasin(S.mag)) : 'Tous les magasins'}</h1><span class="muted">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
+    <div class="head"><h1>${S.mag ? esc(nomMagasin(S.mag)) : 'Tous les magasins'}</h1>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-l btn-s" data-export>⬇ Exporter les ventes (Excel/CSV)</button></div></div>
+    <div class="chips" style="margin:-6px 0 16px">${PERIODES.map(([k, t]) => `<button class="${S.periode === k ? 'on' : ''}" data-periode="${k}">${t}</button>`).join('')}</div>
     <div class="kpis">
-      <div class="card kpi"><small>Commandes à traiter</small><b>${nouv.length}</b></div>
-      <div class="card kpi"><small>Commandes confirmées (à livrer)</small><b>${cmds.length - nouv.length}</b></div>
-      <div class="card kpi"><small>Ventes comptoir aujourd'hui</small><b>${gnf(caJour)}</b></div>
-      <div class="card kpi ${alertes.length ? 'alert' : ''}"><small>Produits sous le seuil d'alerte</small><b>${alertes.length}</b></div>
+      <div class="card kpi big"><small>Chiffre d'affaires · ${esc(libP)}</small><b>${gnf(caTotal)}</b><span class="muted small">Comptoir ${gnf(co.ca)} · Commandes livrées ${gnf(cm.ca_livrees)}</span></div>
+      <div class="card kpi"><small>Ventes comptoir</small><b>${co.nb}</b><span class="muted small">Panier moyen ${gnf(co.panier_moyen)}</span></div>
+      <div class="card kpi"><small>Commandes livrées</small><b>${cm.nb_livrees}</b><span class="muted small">${cm.nb_recues} reçue${cm.nb_recues > 1 ? 's' : ''} · ${cm.nb_annulees} annulée${cm.nb_annulees > 1 ? 's' : ''} (${pct(cm.nb_annulees, cm.nb_recues)} %)</span></div>
+      ${!estAdmin() ? `<div class="card kpi"><small>Mes ventes</small><b>${gnf(moi ? moi.total : 0)}</b><span class="muted small">${moi ? moi.nb_tickets : 0} ticket(s) · ${moi ? moi.nb_commandes : 0} commande(s) livrée(s)</span></div>` : ''}
+      <div class="card kpi"><small>Commandes à traiter</small><b>${nouv.length}</b><span class="muted small">${cmds.length - nouv.length} confirmée(s) à livrer</span></div>
+      <div class="card kpi"><small>Remises fidélité</small><b>${fi.remises_utilisees}</b><span class="muted small">${gnf(fi.montant_remises)} · ${qte(fi.points_gagnes)} points distribués</span></div>
+      <div class="card kpi"><small>Valeur du stock</small><b>${gnf(st.stock.valeur)}</b><span class="muted small">au prix de vente affiché</span></div>
+      <div class="card kpi ${alertes.length ? 'alert' : ''}"><small>Produits sous le seuil d'alerte</small><b>${alertes.length}</b><span class="muted small">à réapprovisionner</span></div>
     </div>
+    ${estAdmin() && top ? `<div class="card podium"><span class="trophy" aria-hidden="true">🏆</span><div><small>Meilleur vendeur · ${esc(libP)}</small><b>${esc(top.nom)}</b><span>${gnf(top.total)} · ${top.nb_tickets} ticket(s) et ${top.nb_commandes} commande(s) livrée(s)</span></div></div>` : ''}
+    ${graphique(st.par_jour)}
     <div class="grid2">
+      ${estAdmin() ? `<div class="card panel" style="grid-column:1/-1"><h2>Classement des vendeurs</h2>${vend.length ? `<div class="tw"><table><tr><th>#</th><th>Vendeur</th><th class="num">Comptoir</th><th class="num">Commandes</th><th class="num">Total</th><th>Part</th></tr>${vend.map((x, i) => `<tr><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><b>${esc(x.nom)}</b><br><span class="muted small">${x.nb_tickets} ticket(s) · ${x.nb_commandes} cmd</span></td><td class="num">${gnf(x.ca_comptoir)}</td><td class="num">${gnf(x.ca_commandes)}</td><td class="num"><b>${gnf(x.total)}</b></td><td style="min-width:110px">${barre(Number(x.total), maxVend)}<span class="small muted">${pct(Number(x.total), caTotal)} %</span></td></tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente sur la période.</p>'}</div>` : ''}
+      <div class="card panel" style="grid-column:1/-1"><h2>Produits les plus vendus</h2>${st.top_produits.length ? `<div class="tw"><table><tr><th>#</th><th>Produit</th><th class="num">Quantité</th><th class="num">Montant</th><th></th></tr>${st.top_produits.map((p, i) => `<tr><td>${i + 1}</td><td><b>${esc(p.nom)}</b></td><td class="num">${qte(p.quantite)} <span class="muted small">${esc(p.unite || '')}</span></td><td class="num">${gnf(p.montant)}</td><td style="min-width:90px">${barre(Number(p.montant), maxProd)}</td></tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente sur la période.</p>'}</div>
+      ${estAdmin() && !S.mag ? `<div class="card panel"><h2>Chiffre d'affaires par magasin</h2><div class="tw"><table><tr><th>Magasin</th><th class="num">CA</th><th>Part</th></tr>${S.magasins.map(m => { const x = st.par_magasin.find(y => y.magasin_id === m.id); const ca = x ? Number(x.ca) : 0; return `<tr><td>${esc(m.nom)}</td><td class="num">${gnf(ca)}</td><td style="min-width:110px">${barre(ca, caTotal)}<span class="small muted">${pct(ca, caTotal)} %</span></td></tr>`; }).join('')}</table></div></div>` : ''}
+      <div class="card panel"><h2>Modes de paiement (comptoir)</h2>${st.paiements.length ? `<div class="tw"><table>${st.paiements.map(p => `<tr><td>${esc(p.paiement)}</td><td class="num">${gnf(p.ca)}</td><td style="min-width:110px">${barre(Number(p.ca), Number(co.ca))}<span class="small muted">${pct(Number(p.ca), Number(co.ca))} %</span></td></tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente comptoir sur la période.</p>'}</div>
+      <div class="card panel"><h2>Meilleurs clients</h2>${st.top_clients.length ? `<div class="tw"><table><tr><th>Client</th><th class="num">Achats</th><th class="num">Montant</th></tr>${st.top_clients.map(c => `<tr><td><b>${esc(c.nom || 'Client')}</b><br><span class="muted small">${esc(telLisible(c.telephone))}</span></td><td class="num">${c.nb}</td><td class="num">${gnf(c.total)}</td></tr>`).join('')}</table></div><button class="btn btn-l btn-s" data-goto="clients">Voir tous les clients</button>` : '<p class="muted">Aucun client identifié sur la période. Saisissez le téléphone du client à chaque vente pour suivre ses achats et ses points.</p>'}</div>
       <div class="card panel"><h2>Commandes à traiter</h2>${nouv.length ? `<div class="tw"><table><tr><th>N°</th><th>Client</th>${S.mag ? '' : '<th>Magasin</th>'}<th class="num">Total</th></tr>${nouv.slice(0, 8).map(c => `<tr><td>#${c.id}</td><td>${esc(c.client_nom)}<br><span class="muted small">${dt(c.created_at)}</span></td>${S.mag ? '' : `<td>${esc(c.magasin_id ? nomMagasin(c.magasin_id) : 'Non attribué')}</td>`}<td class="num">${gnf(c.total)}</td></tr>`).join('')}</table></div><button class="btn btn-l" data-goto="commandes">Voir toutes les commandes</button>` : '<p class="muted">Aucune nouvelle commande.</p>'}</div>
       <div class="card panel"><h2>Alertes de stock</h2>${alertes.length ? `<div class="tw"><table><tr><th>Produit</th>${S.mag ? '' : '<th>Magasin</th>'}<th class="num">Stock</th><th class="num">Seuil</th></tr>${alertes.map(s => `<tr><td>${esc(nomProduit(s.produit_id))}</td>${S.mag ? '' : `<td>${esc(nomMagasin(s.magasin_id))}</td>`}<td class="num" style="color:var(--red);font-weight:700">${qte(s.quantite)}</td><td class="num">${qte(s.seuil_alerte)}</td></tr>`).join('')}</table></div>` : '<p class="muted">Aucun produit sous le seuil.</p>'}</div>
-      ${estAdmin() && !S.mag ? `<div class="card panel"><h2>Ventes du jour par magasin</h2><div class="tw"><table><tr><th>Magasin</th><th class="num">Ventes</th></tr>${S.magasins.map(m => `<tr><td>${esc(m.nom)}</td><td class="num">${gnf(parMag[m.id] || 0)}</td></tr>`).join('')}</table></div></div>` : ''}
     </div>`;
 };
+
+/* Export CSV (s'ouvre dans Excel) : une ligne par produit vendu */
+async function exporterVentes() {
+  const [deb, fin] = bornes(S.periode);
+  const page = async (table, cols, champDate) => {
+    let out = [], i = 0;
+    while (true) {
+      const lot = await q(filtreMag(sb.from(table).select(cols)).gte(champDate, deb).lt(champDate, fin).order(champDate).range(i, i + 999));
+      out = out.concat(lot); if (lot.length < 1000) return out; i += 1000;
+    }
+  };
+  const [tickets, ventes, cmds] = await Promise.all([
+    page('tickets', '*', 'created_at'), page('ventes', '*', 'created_at'), page('commandes', '*', 'livree_le')
+  ]);
+  const tk = Object.fromEntries(tickets.map(t => [t.id, t]));
+  const L = [['Date', 'Type', 'N°', 'Magasin', 'Vendeur', 'Client', 'Téléphone', 'Produit', 'Quantité', 'Prix unitaire', 'Montant', 'Remise du ticket', 'Total du ticket', 'Paiement']];
+  ventes.forEach(x => { const t = tk[x.ticket] || {}; L.push([dt(x.created_at), 'Comptoir', t.numero || '', nomMagasin(x.magasin_id), nomVendeur(x.vendeur_id), t.client_nom || x.client || '', t.client_tel || '', nomProduit(x.produit_id), x.quantite, x.prix_unitaire, x.total, t.remise || 0, t.total || '', t.paiement || x.paiement || '']); });
+  cmds.filter(c => c.statut === 'livree').forEach(c => (c.lignes || []).forEach(l => L.push([dt(c.livree_le), 'Commande livrée', c.id, nomMagasin(c.magasin_id), nomVendeur(c.traite_par), c.client_nom, c.client_tel, l.nom, l.quantite, l.prix || '', (l.prix || 0) * l.quantite, 0, c.total, c.paiement || ''])));
+  const csv = '﻿' + L.map(r => r.map(c => { const s = String(c ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `ventes-denoyers-${S.periode}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast(`${L.length - 1} ligne(s) exportée(s)`);
+}
 
 VUES.commandes = async v => {
   let req = filtreMag(sb.from('commandes').select('*')).order('created_at', { ascending: false }).limit(200);
@@ -355,10 +457,29 @@ function carteCommande(c) {
   </article>`;
 }
 
+/* Téléphone au format 224XXXXXXXXX (même règle que la base) */
+function normTel(t) {
+  let d = String(t || '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 9) d = '224' + d;
+  return d.length >= 11 && d.length <= 15 ? d : null;
+}
+const telLisible = t => { const d = String(t || ''); return d.startsWith('224') && d.length === 12 ? '+224 ' + d.slice(3, 6) + ' ' + d.slice(6, 8) + ' ' + d.slice(8, 10) + ' ' + d.slice(10) : d; };
+const pointsPour = montant => S.params && S.params.fidelite_active ? Math.floor(Math.max(0, montant) / S.params.tranche_gnf) : 0;
+function calculRemise(st) {
+  if (!S.client || !S.remise || !S.params) return 0;
+  return S.params.remise_type === 'pourcent' ? Math.round(st * S.params.remise_valeur / 100) : Math.min(S.params.remise_valeur, st);
+}
+
 VUES.ventes = async v => {
-  const ventes = await q(filtreMag(sb.from('ventes').select('*')).gte('created_at', debutJour()).order('created_at', { ascending: false }));
-  const total = ventes.reduce((t, x) => t + x.total, 0);
+  const [tickets, lignes] = await Promise.all([
+    q(filtreMag(sb.from('tickets').select('*')).gte('created_at', debutJour()).order('created_at', { ascending: false })),
+    q(filtreMag(sb.from('ventes').select('*')).gte('created_at', debutJour()))
+  ]);
+  const total = tickets.reduce((t, x) => t + Number(x.total), 0);
   const actifs = S.produits.filter(p => p.actif);
+  S.client = null; S.remise = false;
+  const fid = S.params && S.params.fidelite_active;
   const form = S.mag ? `
     <div class="card panel">
       <h2>Nouvelle vente</h2>
@@ -370,15 +491,18 @@ VUES.ventes = async v => {
       </form>
       <div class="ticket" id="ticket"></div>
       <div class="row">
-        <div class="field"><label for="vClient">Client (facultatif)</label><input id="vClient"></div>
+        <div class="field"><label for="vTel">Téléphone du client${fid ? ' (pour ses points)' : ''}</label><input id="vTel" type="tel" inputmode="tel" placeholder="6XX XX XX XX"></div>
+        <div class="field"><label for="vClient">Nom du client</label><input id="vClient"></div>
         <div class="field"><label for="vPay">Paiement</label><select id="vPay"><option>Espèces</option><option>Orange Money</option><option>MTN Mobile Money</option><option>Virement</option><option>Crédit</option></select></div>
       </div>
+      <div id="fidBox" hidden></div>
       <button class="btn btn-o" id="vValider" style="align-self:flex-start">Enregistrer la vente</button>
     </div>` : `<div class="card empty">Choisissez un magasin en haut de l'écran pour enregistrer une vente.</div>`;
+  const parTicket = {}; lignes.forEach(l => (parTicket[l.ticket] = parTicket[l.ticket] || []).push(l));
   v.innerHTML = `<div class="head"><h1>Ventes comptoir</h1></div>
     <div class="grid2">${form}
       <div class="card panel"><h2>Ventes d'aujourd'hui · ${gnf(total)}</h2>
-        ${ventes.length ? `<div class="tw"><table><tr><th>Heure</th><th>Produit</th><th class="num">Qté</th><th class="num">Total</th><th>Vendeur</th>${S.mag ? '' : '<th>Magasin</th>'}</tr>${ventes.map(x => `<tr><td>${new Date(x.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</td><td>${esc(nomProduit(x.produit_id))}${x.client ? `<br><span class="muted small">${esc(x.client)} · ${esc(x.paiement || '')}</span>` : ''}</td><td class="num">${qte(x.quantite)}</td><td class="num">${gnf(x.total)}</td><td>${esc(nomVendeur(x.vendeur_id))}</td>${S.mag ? '' : `<td>${esc(nomMagasin(x.magasin_id))}</td>`}</tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente enregistrée aujourd\'hui.</p>'}
+        ${tickets.length ? `<div class="tw"><table><tr><th>Ticket</th><th>Articles</th><th class="num">Total</th><th>Vendeur</th>${S.mag ? '' : '<th>Magasin</th>'}</tr>${tickets.map(t => `<tr><td><b>n° ${t.numero}</b><br><span class="muted small">${new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${esc(t.paiement || '')}</span></td><td>${(parTicket[t.id] || []).map(l => `${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}`).join('<br>')}${t.client_nom || t.client_tel ? `<br><span class="muted small">👤 ${esc(t.client_nom || '')} ${esc(telLisible(t.client_tel))}${t.points_gagnes ? ` · +${t.points_gagnes} pts` : ''}</span>` : ''}</td><td class="num"><b>${gnf(t.total)}</b>${Number(t.remise) ? `<br><span class="small" style="color:var(--green)">remise −${gnf(t.remise)}</span>` : ''}</td><td>${esc(nomVendeur(t.vendeur_id))}</td>${S.mag ? '' : `<td>${esc(nomMagasin(t.magasin_id))}</td>`}</tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente enregistrée aujourd\'hui.</p>'}
       </div></div>`;
   if (!S.mag) return;
   const majPrix = () => { const p = S.produits.find(p => p.id === $('#vProd').value); $('#vPrix').value = p && p.prix ? p.prix : ''; };
@@ -391,21 +515,110 @@ VUES.ventes = async v => {
     S.ticket.push({ produit_id: $('#vProd').value, quantite, prix_unitaire: Math.round(prix) });
     $('#vQte').value = 1; rendreTicket();
   };
+  let tmr;
+  $('#vTel').oninput = () => { clearTimeout(tmr); tmr = setTimeout(chercherClient, 400); };
   $('#vValider').onclick = async () => {
     if (!S.ticket.length) return toast('Ajoutez au moins un produit au ticket', 1);
+    const telSaisi = $('#vTel').value.trim();
+    if (telSaisi && !normTel(telSaisi)) return toast('Numéro de téléphone invalide', 1);
     const b = $('#vValider'); b.disabled = true;
-    const ticket = crypto.randomUUID ? crypto.randomUUID() : undefined;
-    const client = $('#vClient').value.trim() || null, paiement = $('#vPay').value;
     try {
-      await q(sb.from('ventes').insert(S.ticket.map(l => ({ ...l, ticket, magasin_id: S.mag, vendeur_id: S.user.id, client, paiement }))));
-      toast('Vente enregistrée — stock mis à jour'); S.ticket = []; afficher();
+      const r = await rpc('enregistrer_vente', { p: { magasin_id: S.mag, client_tel: telSaisi || null, client_nom: $('#vClient').value.trim() || null, paiement: $('#vPay').value, utiliser_remise: !!(S.client && S.remise), lignes: S.ticket } });
+      const lignesTicket = S.ticket.slice(); S.ticket = [];
+      recu(r, lignesTicket, normTel(telSaisi), $('#vClient').value.trim(), $('#vPay').value);
     } catch (err) { toast(erreur(err), 1); b.disabled = false; }
   };
 };
+
+async function chercherClient() {
+  const box = $('#fidBox'); if (!box) return;
+  const tel = normTel($('#vTel').value);
+  S.client = null; S.remise = false;
+  if (!tel) { box.hidden = true; rendreTicket(); return; }
+  try {
+    const c = await q(sb.from('clients').select('*').eq('telephone', tel).maybeSingle());
+    S.client = c;
+    if (c && c.nom && !$('#vClient').value.trim()) $('#vClient').value = c.nom;
+  } catch (e) { S.client = null; }
+  rendreTicket();
+}
+
+function rendreFidelite(st) {
+  const box = $('#fidBox'); if (!box) return 0;
+  const tel = normTel(($('#vTel') || {}).value);
+  if (!tel || !S.params || !S.params.fidelite_active) { box.hidden = true; return 0; }
+  const c = S.client, seuil = S.params.seuil_points, pts = c ? c.points : 0;
+  const ok = c && pts >= seuil;
+  if (!ok) S.remise = false;
+  const remise = calculRemise(st);
+  box.hidden = false; box.className = 'fid';
+  box.innerHTML = `<div>${c ? `⭐ <b>${esc(c.nom || 'Client')}</b> · ${qte(pts)} point${pts > 1 ? 's' : ''} · ${c.nb_achats} achat(s) pour ${gnf(c.total_achats)}` : '⭐ <b>Nouveau client</b> : sa fiche fidélité sera créée avec cette vente'}</div>
+    ${ok ? `<label class="chk"><input type="checkbox" id="vRemise" ${S.remise ? 'checked' : ''}><span>Utiliser ${seuil} points pour une remise de ${libRemise()}</span></label>` : `<div class="small muted">Remise de ${libRemise()} à partir de ${seuil} points${c ? ` (encore ${seuil - pts})` : ''}.</div>`}
+    <div class="small">Cette vente lui rapportera <b>+${pointsPour(st - remise)} point(s)</b>.</div>`;
+  const cb = $('#vRemise'); if (cb) cb.onchange = () => { S.remise = cb.checked; rendreTicket(); };
+  return remise;
+}
+
 function rendreTicket() {
   const t = $('#ticket'); if (!t) return;
-  const tot = S.ticket.reduce((a, l) => a + l.quantite * l.prix_unitaire, 0);
-  t.innerHTML = S.ticket.length ? `<table>${S.ticket.map((l, i) => `<tr><td>${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}</td><td class="num">${gnf(l.quantite * l.prix_unitaire)}</td><td class="num"><button class="linkbtn" data-retire="${i}">retirer</button></td></tr>`).join('')}<tr><td><b>Total</b></td><td class="num"><b>${gnf(tot)}</b></td><td></td></tr></table>` : '<span class="muted small">Ticket vide : ajoutez les produits vendus.</span>';
+  const st = S.ticket.reduce((a, l) => a + l.quantite * l.prix_unitaire, 0);
+  const remise = rendreFidelite(st);
+  t.innerHTML = S.ticket.length ? `<table>${S.ticket.map((l, i) => `<tr><td>${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}</td><td class="num">${gnf(l.quantite * l.prix_unitaire)}</td><td class="num"><button class="linkbtn" data-retire="${i}">retirer</button></td></tr>`).join('')}
+    ${remise ? `<tr><td>Sous-total</td><td class="num">${gnf(st)}</td><td></td></tr><tr><td style="color:var(--green)">Remise fidélité</td><td class="num" style="color:var(--green)">−${gnf(remise)}</td><td></td></tr>` : ''}
+    <tr><td><b>Total à payer</b></td><td class="num"><b>${gnf(st - remise)}</b></td><td></td></tr></table>` : '<span class="muted small">Ticket vide : ajoutez les produits vendus.</span>';
+}
+
+/* Reçu après la vente, avec envoi au client par WhatsApp */
+function recu(r, lignes, tel, nom, pay) {
+  const txt = [`*DENOYERS* — ${nomMagasin(S.mag)}`, `Reçu n° ${r.numero} du ${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`, '',
+    ...lignes.map(l => `${qte(l.quantite)} × ${nomProduit(l.produit_id)} : ${gnf(l.quantite * l.prix_unitaire)}`), '',
+    ...(Number(r.remise) ? [`Sous-total : ${gnf(r.sous_total)}`, `Remise fidélité : −${gnf(r.remise)}`] : []),
+    `*Total payé : ${gnf(r.total)}* (${pay})`,
+    ...(tel && S.params && S.params.fidelite_active ? ['', `⭐ Points gagnés : +${r.points_gagnes} · Solde : ${r.solde} points`] : []),
+    '', 'Merci pour votre confiance !'].join('\n');
+  dialogue(`Vente enregistrée · ticket n° ${r.numero}`, `
+    <div class="ticket"><table>${lignes.map(l => `<tr><td>${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}</td><td class="num">${gnf(l.quantite * l.prix_unitaire)}</td></tr>`).join('')}
+      ${Number(r.remise) ? `<tr><td style="color:var(--green)">Remise fidélité</td><td class="num" style="color:var(--green)">−${gnf(r.remise)}</td></tr>` : ''}
+      <tr><td><b>Total payé</b></td><td class="num"><b>${gnf(r.total)}</b></td></tr></table></div>
+    ${tel ? `<p style="margin:0">⭐ ${esc(nom || 'Le client')} gagne <b>+${r.points_gagnes} point(s)</b>${r.points_utilises ? ` (${r.points_utilises} utilisés)` : ''} · nouveau solde : <b>${r.solde} points</b></p>
+    <a class="btn btn-g" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(txt)}">Envoyer le reçu au client par WhatsApp</a>` : ''}
+    <p class="muted small" style="margin:0">Le stock du magasin a été mis à jour.</p>`, async () => {}, 'Nouvelle vente');
+  $('#dlgCancel').hidden = true;
+  $('#dlg').addEventListener('close', () => afficher(), { once: true });
+}
+
+/* ---------------- Clients et fidélité ---------------- */
+VUES.clients = async v => {
+  const rech = (S.rechClient || '').trim();
+  let req = sb.from('clients').select('*').order('points', { ascending: false }).limit(200);
+  if (rech) { const d = rech.replace(/\D/g, ''); req = d.length >= 3 ? req.ilike('telephone', '%' + d + '%') : req.ilike('nom', '%' + rech.replace(/[%,()]/g, '') + '%'); }
+  const clients = await q(req);
+  const P = S.params || {};
+  const seuil = P.seuil_points || 0;
+  const regles = P.fidelite_active ? `1 point par tranche de <b>${gnf(P.tranche_gnf)}</b> dépensée · dès <b>${P.seuil_points} points</b> : remise de <b>${libRemise()}</b> (les points utilisés sont déduits)` : '<b>Programme désactivé</b> : aucun point n\'est distribué.';
+  v.innerHTML = `<div class="head"><h1>Clients & fidélité</h1></div>
+    <div class="card panel" style="margin-bottom:16px;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+      <div><h2 style="margin:0 0 4px">⭐ Programme fidélité</h2><div>${regles}</div></div>
+      ${estAdmin() ? '<button class="btn btn-o btn-s" data-regles>Modifier les règles</button>' : ''}
+    </div>
+    <form id="rechForm" class="row" style="margin-bottom:12px" role="search"><div class="field" style="grid-column:span 2"><label for="rechC">Rechercher un client (nom ou téléphone)</label><input id="rechC" value="${esc(rech)}" placeholder="ex. 620 11 12 22 ou Moussa"></div><div class="field" style="justify-content:flex-end"><button class="btn btn-l">Rechercher</button></div></form>
+    <div class="card panel"><div class="tw"><table><tr><th>Client</th><th class="num">Points</th><th class="num">Achats</th><th class="num">Total acheté</th><th>Dernier achat</th><th></th></tr>
+    ${clients.map(c => `<tr><td><b>${esc(c.nom || 'Sans nom')}</b><br><span class="muted small">${esc(telLisible(c.telephone))}</span></td><td class="num"><b>${qte(c.points)}</b>${P.fidelite_active && c.points >= seuil ? '<br><span class="badge b-ok">Remise disponible</span>' : ''}</td><td class="num">${c.nb_achats}</td><td class="num">${gnf(c.total_achats)}</td><td>${c.dernier_achat ? dt(c.dernier_achat) : '—'}</td><td class="num"><button class="btn btn-l btn-s" data-histo="${esc(c.telephone)}">Historique</button>${estAdmin() ? ` <button class="btn btn-l btn-s" data-ajust="${esc(c.telephone)}">Ajuster</button>` : ''} <a class="btn btn-g btn-s" target="_blank" rel="noopener" href="https://wa.me/${esc(c.telephone)}">WhatsApp</a></td></tr>`).join('') || `<tr><td colspan="6" class="muted">${rech ? 'Aucun client trouvé.' : 'Aucun client pour l\'instant. Les fiches se créent automatiquement quand vous saisissez le téléphone du client lors d\'une vente.'}</td></tr>`}
+    </table></div></div>
+    <p class="muted small">Les 200 clients ayant le plus de points sont affichés. Utilisez la recherche pour retrouver un client précis.</p>`;
+  $('#rechForm').onsubmit = e => { e.preventDefault(); S.rechClient = $('#rechC').value; afficher(); };
+};
+
+async function historiquePoints(tel) {
+  const [c, mv] = await Promise.all([
+    q(sb.from('clients').select('*').eq('telephone', tel).maybeSingle()),
+    q(sb.from('points_mouvements').select('*').eq('client_tel', tel).order('created_at', { ascending: false }).limit(60))
+  ]);
+  const MOTIFS = { vente: 'Achat en magasin', commande: 'Commande livrée', remise: 'Remise utilisée', annulation: 'Commande rouverte', ajustement: 'Ajustement' };
+  dialogue(`${esc((c && c.nom) || 'Client')} · ${esc(telLisible(tel))}`, `
+    <p style="margin:0">Solde : <b>${qte(c ? c.points : 0)} points</b> · ${c ? c.nb_achats : 0} achat(s) · ${gnf(c ? c.total_achats : 0)}</p>
+    <div class="tw" style="max-height:50vh;overflow:auto"><table><tr><th>Date</th><th>Motif</th><th class="num">Points</th></tr>
+    ${mv.map(m => `<tr><td>${dt(m.created_at)}</td><td>${MOTIFS[m.motif] || m.motif}<br><span class="muted small">${esc(m.reference || '')}${m.magasin_id ? ' · ' + esc(nomMagasin(m.magasin_id)) : ''}</span></td><td class="num" style="font-weight:700;color:${m.delta < 0 ? 'var(--red)' : 'var(--green)'}">${m.delta > 0 ? '+' : ''}${m.delta}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucun mouvement.</td></tr>'}</table></div>`, async () => {}, 'Fermer');
 }
 
 VUES.stock = async v => {
@@ -451,10 +664,56 @@ VUES.produits = async v => {
     </table></div></div>`;
 };
 
+
+/* Tableau de bord, clients et fidélité */
+document.addEventListener('click', async e => {
+  const d = e.target.closest('[data-periode],[data-export],[data-histo],[data-ajust],[data-regles]'); if (!d) return;
+  const x = d.dataset;
+  if (x.periode) { S.periode = x.periode; afficher(); return; }
+  if ('export' in x) { d.disabled = true; try { await exporterVentes(); } catch (err) { toast(erreur(err), 1); } d.disabled = false; return; }
+  if (x.histo) { try { await historiquePoints(x.histo); $('#dlgCancel').hidden = true; } catch (err) { toast(erreur(err), 1); } return; }
+  if (x.ajust) {
+    const c = await q(sb.from('clients').select('*').eq('telephone', x.ajust).maybeSingle());
+    dialogue('Ajuster les points du client', `
+      <p style="margin:0">${esc(telLisible(x.ajust))} · solde actuel : <b>${qte(c ? c.points : 0)} points</b></p>
+      <div class="field"><label for="fNomC">Nom du client</label><input id="fNomC" value="${esc((c && c.nom) || '')}"></div>
+      <div class="field"><label for="fDelta">Points à ajouter (ou à retirer avec le signe −)</label><input id="fDelta" type="number" step="1" placeholder="ex. 20 ou -20"></div>
+      <div class="field"><label for="fMotif">Motif (obligatoire si vous changez les points)</label><input id="fMotif" placeholder="ex. Geste commercial, erreur de saisie…"></div>`, async () => {
+      const nom = val('fNomC');
+      if (c && nom !== (c.nom || '')) await q(sb.from('clients').update({ nom: nom || null }).eq('telephone', x.ajust));
+      const delta = parseInt(val('fDelta'), 10);
+      if (delta) await rpc('ajuster_points', { p_tel: x.ajust, p_delta: delta, p_note: val('fMotif') });
+      toast('Fiche client mise à jour'); afficher();
+    });
+    return;
+  }
+  if ('regles' in x) {
+    const P = S.params || { fidelite_active: true, tranche_gnf: 10000, seuil_points: 100, remise_type: 'pourcent', remise_valeur: 5 };
+    dialogue('Règles du programme fidélité', `
+      <label class="chk"><input type="checkbox" id="fAct" ${P.fidelite_active ? 'checked' : ''}> Programme actif (les clients gagnent des points)</label>
+      <div class="field"><label for="fTranche">1 point gagné pour chaque tranche de (GNF)</label><input id="fTranche" type="number" min="1" step="1" value="${P.tranche_gnf}"></div>
+      <div class="field"><label for="fSeuil">Points nécessaires pour obtenir une remise</label><input id="fSeuil" type="number" min="1" step="1" value="${P.seuil_points}"></div>
+      <div class="row"><div class="field"><label for="fType">Type de remise</label><select id="fType"><option value="pourcent" ${P.remise_type === 'pourcent' ? 'selected' : ''}>Pourcentage du ticket</option><option value="montant" ${P.remise_type === 'montant' ? 'selected' : ''}>Montant fixe (GNF)</option></select></div>
+      <div class="field"><label for="fVal">Valeur de la remise</label><input id="fVal" type="number" min="0" step="1" value="${P.remise_valeur}"></div></div>
+      <p class="muted small" style="margin:0" id="fEx"></p>`, async () => {
+      const r = { fidelite_active: $('#fAct').checked, tranche_gnf: parseInt(val('fTranche'), 10), seuil_points: parseInt(val('fSeuil'), 10), remise_type: val('fType'), remise_valeur: parseInt(val('fVal'), 10), updated_at: new Date().toISOString() };
+      if (!(r.tranche_gnf > 0) || !(r.seuil_points > 0) || !(r.remise_valeur >= 0)) throw new Error('Valeurs invalides');
+      if (r.remise_type === 'pourcent' && r.remise_valeur > 50) throw new Error('Une remise de plus de 50 % n\'est pas autorisée');
+      await q(sb.from('parametres').update(r).eq('id', 1));
+      S.params = await q(sb.from('parametres').select('*').maybeSingle());
+      toast('Règles enregistrées'); afficher();
+    });
+    const ex = () => { const t = Number(val('fTranche')) || 0, se = Number(val('fSeuil')) || 0, rv = Number(val('fVal')) || 0;
+      $('#fEx').textContent = t && se ? `Exemple : un client doit dépenser ${gnf(t * se)} pour obtenir une remise de ${val('fType') === 'pourcent' ? rv + ' %' : gnf(rv)}.` : ''; };
+    ['fTranche', 'fSeuil', 'fVal', 'fType'].forEach(id => $('#' + id).addEventListener('input', ex)); ex();
+  }
+});
+
 /* ---------------- Fenêtres de saisie ---------------- */
 function dialogue(titre, champs, onOk, bouton = 'Enregistrer') {
   const f = $('#dlgForm');
   f.innerHTML = `<h2 style="font-size:20px">${titre}</h2>${champs}<div id="dlgMsg" hidden></div><div class="acts"><button type="button" class="btn btn-l" value="cancel" id="dlgCancel">Annuler</button><button class="btn btn-o" id="dlgOk">${bouton}</button></div>`;
+  $('#dlgCancel').hidden = false;
   $('#dlgCancel').onclick = () => $('#dlg').close();
   f.onsubmit = async e => {
     e.preventDefault(); const b = $('#dlgOk'); b.disabled = true;
