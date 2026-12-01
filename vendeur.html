@@ -170,7 +170,7 @@ const qte = n => (Number(n) || 0).toLocaleString('fr-FR').replace(/[  ]/g, ' 
 const dt = d => new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const debutJour = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
 const STATUTS = { nouvelle: 'Nouvelle', confirmee: 'Confirmée', livree: 'Livrée', annulee: 'Annulée' };
-const CATS = { ciment: 'Ciment', fer: 'Fer à béton', peinture: 'Peinture', tuyauterie: 'Tuyauterie', outillage: 'Outillage' };
+const CATS = { ciment: 'Ciment', fer: 'Fer à béton', peinture: 'Peinture', tuyauterie: 'Tuyauterie', toiture: 'Tôles & toiture', outillage: 'Outillage' };
 const show = id => ['vSetup', 'vLogin', 'vRecover', 'vNoAccess', 'vApp'].forEach(v => $('#' + v).hidden = v !== id);
 
 let toastT;

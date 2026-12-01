@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DENOYERS · Matériaux de construction à Conakry</title>
-<meta name="description" content="DENOYERS : ciment, fer à béton, peinture, tuyauterie et outillage à Conakry. Prix affichés, livraison sur chantier à Conakry et dans tout l'intérieur du pays.">
+<meta name="description" content="DENOYERS : ciment, fer à béton, peinture, tuyauterie, tôles et outillage à Conakry. Prix affichés, livraison sur chantier à Conakry et dans tout l'intérieur du pays.">
 <meta property="og:title" content="DENOYERS · Matériaux de construction à Conakry">
 <meta property="og:description" content="Prix du jour, livraison sur chantier, paiement à la livraison. Commandez en ligne ou sur WhatsApp.">
 <meta property="og:locale" content="fr_FR">
@@ -290,6 +290,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
   <a href="#fer">Fer à béton</a>
   <a href="#peinture">Peinture</a>
   <a href="#tuyauterie">Tuyauterie</a>
+  <a href="#toiture">Tôles &amp; toiture</a>
   <a href="#outillage">Outillage</a>
   <a href="#packs">Packs chantier</a>
   <a href="#livraison">Livraison</a>
@@ -494,7 +495,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
 <footer><div class="wrap">
   <div class="fcols">
     <div><span style="display:flex;align-items:center;gap:10px"><svg viewBox="0 0 100 110" width="36" height="40" aria-hidden="true" style="color:#fff"><use href="#dlogo"/></svg><b style="font-family:Montserrat,sans-serif;font-size:22px;font-weight:800">DENOYERS</b></span><span style="font-size:12px;letter-spacing:1.2px;color:#9CA3AF">MATÉRIAUX <span style="color:#FF7A00">•</span> RESTAURATION <span style="color:#FF7A00">•</span> AGRICULTURE <span style="color:#FF7A00">•</span> FORMATION</span><span data-address></span><span>Lun – Sam · 08h00 – 18h30</span></div>
-    <div><b>Produits</b><a href="#ciment">Ciment</a><a href="#fer">Fer à béton</a><a href="#peinture">Peinture</a><a href="#tuyauterie">Tuyauterie</a><a href="#outillage">Outillage</a></div>
+    <div><b>Produits</b><a href="#ciment">Ciment</a><a href="#fer">Fer à béton</a><a href="#peinture">Peinture</a><a href="#tuyauterie">Tuyauterie</a><a href="#toiture">Tôles &amp; toiture</a><a href="#outillage">Outillage</a></div>
     <div><b>Services</b><a href="#livraison">Livraison et zones</a><a href="#livraison">Intérieur du pays</a><a href="#packs">Packs chantier</a><a href="#packs">Espace pro</a><a href="#contact">Demande de devis</a></div>
     <div><b>Contact</b><span>Tél. : <span data-phone></span></span><a data-wa="Bonjour DENOYERS, je souhaite un renseignement." href="#">WhatsApp</a><a id="mapsLink2" href="#" target="_blank" rel="noopener">Voir sur Google Maps</a></div>
   </div>
@@ -531,6 +532,7 @@ const CATS = [
   { id: 'fer', name: 'Fer à béton' },
   { id: 'peinture', name: 'Peinture' },
   { id: 'tuyauterie', name: 'Tuyauterie' },
+  { id: 'toiture', name: 'Tôles & toiture' },
   { id: 'outillage', name: 'Outillage' }
 ];
 
@@ -576,6 +578,7 @@ const ILL = {
   peinture: '<svg aria-hidden="true" width="96" height="80" viewBox="0 0 120 100"><path d="M34 30 Q60 10 86 30" stroke="#57534E" stroke-width="4" fill="none"/><rect x="30" y="30" width="60" height="58" rx="6" fill="#94A3B8"/><rect x="30" y="30" width="60" height="10" rx="4" fill="#64748B"/><path d="M30 40 H90 V54 Q84 62 78 54 Q72 64 64 54 Q56 62 48 54 Q40 64 30 54 Z" fill="#FF7A00"/><rect x="42" y="64" width="36" height="14" rx="3" fill="#F5F5F4"/></svg>',
   tuyau: '<svg aria-hidden="true" width="96" height="80" viewBox="0 0 120 100"><rect x="8" y="58" width="62" height="18" fill="#94A3B8"/><path d="M70 58 H84 A18 18 0 0 0 102 40 V14 H84 V40 H70 Z" fill="#64748B"/><rect x="62" y="54" width="12" height="26" rx="2" fill="#FF7A00"/><rect x="80" y="8" width="26" height="10" rx="2" fill="#FF7A00"/></svg>',
 
+  tole: '<svg aria-hidden="true" width="96" height="80" viewBox="0 0 120 100"><path d="M14 62 L60 30 L106 62 Z" fill="#94A3B8"/><path d="M14 62 L60 30 L106 62" fill="none" stroke="#FF7A00" stroke-width="6" stroke-linejoin="round"/><g stroke="#CBD5E1" stroke-width="3"><path d="M36 50 L36 62"/><path d="M48 42 L48 62"/><path d="M60 34 L60 62"/><path d="M72 42 L72 62"/><path d="M84 50 L84 62"/></g><rect x="26" y="62" width="68" height="24" rx="2" fill="#475569"/></svg>',
   outil: '<svg aria-hidden="true" width="96" height="80" viewBox="0 0 120 100"><path d="M20 70 L70 30 L96 56 Z" fill="#A8A29E"/><rect x="74" y="16" width="10" height="34" rx="3" fill="#57534E" transform="rotate(45 79 33)"/><rect x="84" y="4" width="12" height="22" rx="4" fill="#FF7A00" transform="rotate(45 90 15)"/></svg>',
   pack: '<svg aria-hidden="true" width="96" height="80" viewBox="0 0 120 100"><rect x="8" y="34" width="66" height="40" rx="4" fill="#FF7A00"/><path d="M74 46 H96 L110 62 V74 H74 Z" fill="#111827"/><circle cx="30" cy="80" r="10" fill="#111827"/><circle cx="92" cy="80" r="10" fill="#111827"/><circle cx="30" cy="80" r="4" fill="#D6D3D1"/><circle cx="92" cy="80" r="4" fill="#D6D3D1"/></svg>'
 };
@@ -631,7 +634,7 @@ function card(p) {
     <h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>${priceHtml}${action}</article>`;
 }
 function renderHome() {
-  const catIll = { ciment: 'ciment', fer: 'fer', peinture: 'peinture', tuyauterie: 'tuyau', outillage: 'outil' };
+  const catIll = { ciment: 'ciment', fer: 'fer', peinture: 'peinture', tuyauterie: 'tuyau', toiture: 'tole', outillage: 'outil' };
   $('#homeCats').innerHTML = CATS.map(c => {
     const n = PRODUCTS.filter(p => p.cat === c.id).length;
     if (!n) return '';
@@ -786,8 +789,8 @@ renderHome(); renderPacks(); renderZones(); refreshCart(); route();
 
 /* ---------- Données en direct (Supabase) : produits, prix et magasins ---------- */
 let SB = null, MAGASINS = [];
-const ILL_CAT = { ciment: 'ciment', fer: 'fer', peinture: 'peinture', tuyauterie: 'tuyau', outillage: 'outil' };
-const TINT_CAT = { ciment: '#E7E5E4', fer: '#D6D3D1', peinture: '#E0F2FE', tuyauterie: '#E2E8F0', outillage: '#E7E5E4' };
+const ILL_CAT = { ciment: 'ciment', fer: 'fer', peinture: 'peinture', tuyauterie: 'tuyau', toiture: 'tole', outillage: 'outil' };
+const TINT_CAT = { ciment: '#E7E5E4', fer: '#D6D3D1', peinture: '#E0F2FE', tuyauterie: '#E2E8F0', toiture: '#E5E7EB', outillage: '#E7E5E4' };
 function renderMagasins() {
   if (!MAGASINS.length) return;
   $('#oMagField').hidden = false;
