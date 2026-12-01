@@ -113,6 +113,18 @@ main{padding:26px 0 64px;min-height:60vh}
 .prod-img{height:150px;border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;position:relative}
 .prod-img .badge{position:absolute;top:8px;left:8px;background:var(--ink);color:#fff;font-size:11px;font-weight:700;padding:4px 8px;border-radius:4px}
 .stock{font-size:12px;font-weight:700;color:var(--green)}
+.brand{align-self:flex-start;background:var(--ink);color:#fff;font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:4px;text-transform:uppercase}
+.brandrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.usine{font-size:12px;color:var(--muted);font-weight:600}
+.usines{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.usine-card{padding:18px;display:flex;flex-direction:column;gap:6px}
+.usine-card b{font-family:Montserrat,sans-serif;font-size:26px;font-weight:900;letter-spacing:.02em}
+.usine-card .lieu{color:var(--muted);font-weight:600}
+.usine-card small{color:var(--muted)}
+.usine-card .btn{margin-top:8px;align-self:flex-start}
+.brandbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:-4px 0 14px;font-size:14px;color:var(--muted)}
+.brandbar button{border:1px solid #D1D5DB;background:#fff;border-radius:20px;padding:6px 14px;font-weight:700;cursor:pointer;font-size:13px;color:var(--ink)}
+.brandbar button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .prod h3{font-size:18px;font-weight:800}
 .prod p{margin:0;font-size:14px;color:var(--muted)}
 .price{font-family:Montserrat,sans-serif;font-weight:900;font-size:23px}
@@ -305,19 +317,19 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
     <div class="hero-main">
       <div class="hero-txt">
         <span class="tag">PRIX DU JOUR</span>
-        <h1>Ciment Portland 50 kg</h1>
+        <h1 id="heroNom">Ciment SOL 42.5R</h1>
         <p>Livré sur votre chantier, payé à la livraison.</p>
-        <span class="price-big">95 000 GNF <small>/ sac</small></span>
+        <span class="price-big" id="heroPrix">95 000 GNF <small>/ sac</small></span>
         <div style="display:flex;flex-wrap:wrap;gap:12px">
           <button class="btn btn-orange" data-add="cim-portland">Ajouter au panier</button>
           <a class="btn btn-ghost" href="#ciment">Voir tous les ciments</a>
         </div>
       </div>
-      <svg role="img" aria-label="Sacs de ciment empilés" width="290" height="250" viewBox="0 0 300 260" style="flex:none">
+      <svg role="img" aria-label="Sacs de ciment SOL empilés" width="290" height="250" viewBox="0 0 300 260" style="flex:none">
         <ellipse cx="150" cy="240" rx="140" ry="12" fill="#000" opacity=".35"/>
         <rect x="20" y="150" width="130" height="85" rx="14" fill="#D6D3D1"/><rect x="20" y="178" width="130" height="28" fill="#FF7A00"/><text x="85" y="198" text-anchor="middle" font-family="Montserrat" font-weight="900" font-size="17" fill="#111827">50 KG</text>
         <rect x="152" y="150" width="130" height="85" rx="14" fill="#E7E5E4"/><rect x="152" y="178" width="130" height="28" fill="#FF7A00"/><text x="217" y="198" text-anchor="middle" font-family="Montserrat" font-weight="900" font-size="17" fill="#111827">50 KG</text>
-        <rect x="86" y="66" width="130" height="85" rx="14" fill="#F5F5F4"/><rect x="86" y="94" width="130" height="28" fill="#FF7A00"/><text x="151" y="114" text-anchor="middle" font-family="Montserrat" font-weight="900" font-size="17" fill="#111827">PORTLAND</text>
+        <rect x="86" y="66" width="130" height="85" rx="14" fill="#F5F5F4"/><rect x="86" y="94" width="130" height="28" fill="#FF7A00"/><text x="151" y="114" text-anchor="middle" font-family="Montserrat" font-weight="900" font-size="17" fill="#111827">SOL</text>
       </svg>
     </div>
     <div class="hero-side">
@@ -336,6 +348,11 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
   <div>
     <div class="sec-head"><h2>Nos rayons</h2><a href="#catalogue">Tous les produits →</a></div>
     <div class="cats" id="homeCats"></div>
+  </div>
+
+  <div id="usinesSec">
+    <div class="sec-head"><h2>Nos usines partenaires</h2><span class="muted">Des produits de fabricants reconnus, en direct</span></div>
+    <div class="usines" id="usinesGrid"></div>
   </div>
 
   <div>
@@ -369,6 +386,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
           <select id="sort"><option value="pop">Meilleures ventes</option><option value="asc">Prix croissant</option><option value="desc">Prix décroissant</option><option value="name">Nom A → Z</option></select>
         </label>
       </div>
+      <div id="brandBar" class="brandbar" hidden></div>
       <div id="searchInfo" class="note" hidden></div>
       <div class="grid" id="catGrid"></div>
     </div>
@@ -528,6 +546,9 @@ const CONFIG = Object.assign({
   adminUrl: 'vendeur.html'
 }, window.DENOYERS_CONFIG || {});
 
+let MARQUES = [{ nom: 'SOL', localite: 'Bawa' }, { nom: 'Topaz', localite: 'Matoto' }, { nom: 'BF', localite: 'Kagbelen' }];
+const usineDe = m => (MARQUES.find(x => x.nom === m) || {}).localite || '';
+
 const CATS = [
   { id: 'ciment', name: 'Ciment' },
   { id: 'fer', name: 'Fer à béton' },
@@ -539,19 +560,20 @@ const CATS = [
 
 // price: null = « Prix sur demande »
 let PRODUCTS = [
-  { id: 'cim-portland', cat: 'ciment', name: 'Ciment Portland 50 kg', desc: 'Maçonnerie, dalles, enduits. Au sac ou à la palette.', price: 95000, unit: 'sac', min: 1, rank: 1, ill: 'ciment', tint: '#E7E5E4' },
-  { id: 'cim-rapide', cat: 'ciment', name: 'Ciment prise rapide 50 kg', desc: 'Scellements et réparations rapides.', price: 110000, unit: 'sac', min: 1, rank: 4, ill: 'ciment', tint: '#F5F5F4' },
+  { id: 'cim-portland', cat: 'ciment', brand: 'SOL', name: 'Ciment SOL 42.5R', desc: 'CPJ-CEM II/A 42.5R. Haute résistance : béton armé, dalles, poteaux, poutres.', price: 95000, unit: 'sac', min: 1, rank: 1, ill: 'ciment', tint: '#E7E5E4' },
+  { id: 'cim-sol-325', cat: 'ciment', brand: 'SOL', name: 'Ciment SOL 32.5R', desc: 'CPJ-CEM II/B 32.5R. Maçonnerie, parpaings, enduits, chapes.', price: null, unit: 'sac', min: 1, rank: 4, ill: 'ciment', tint: '#F5F5F4' },
+  { id: 'cim-rapide', cat: 'ciment', brand: 'SOL', name: 'Ciment SOL CPA 42.5', desc: 'Ciment Portland pur (CPA 42.5) : bétons à forte résistance, ouvrages exigeants.', price: 110000, unit: 'sac', min: 1, rank: 4, ill: 'ciment', tint: '#F5F5F4' },
   { id: 'fer-12', cat: 'fer', name: 'Fer à béton Ø 12 mm', desc: 'Haute adhérence : poteaux, poutres, semelles.', price: 85000, unit: 'barre', min: 1, rank: 2, ill: 'fer', tint: '#D6D3D1' },
   { id: 'fer-08', cat: 'fer', name: 'Fer à béton Ø 8 mm', desc: 'Cadres, étriers et chaînages.', price: 48000, unit: 'barre', min: 1, rank: 3, ill: 'fer', tint: '#E7E5E4' },
   { id: 'peinture-eau', cat: 'peinture', name: 'Peinture à eau', desc: 'Murs et plafonds intérieurs. Plusieurs teintes.', price: null, unit: 'seau', min: 1, rank: 7, ill: 'peinture', tint: '#E0F2FE' },
   { id: 'peinture-huile', cat: 'peinture', name: 'Peinture à huile', desc: 'Boiseries, métal et façades exposées.', price: null, unit: 'pot', min: 1, rank: 8, ill: 'peinture', tint: '#FEF3C7' },
-  { id: 'tuyau-pvc', cat: 'tuyauterie', name: 'Tuyau PVC', desc: 'Évacuation et adduction d\'eau. Plusieurs diamètres.', price: null, unit: 'barre', min: 1, rank: 5, ill: 'tuyau', tint: '#E2E8F0' },
-  { id: 'raccords', cat: 'tuyauterie', name: 'Raccords et accessoires', desc: 'Coudes, tés, manchons, colle PVC.', price: null, unit: 'unité', min: 1, rank: 6, ill: 'tuyau', tint: '#F1F5F9' },
+  { id: 'tuyau-pvc', cat: 'tuyauterie', brand: 'Topaz', name: 'Tuyau PVC', desc: 'Évacuation et adduction d\'eau. Plusieurs diamètres.', price: null, unit: 'barre', min: 1, rank: 5, ill: 'tuyau', tint: '#E2E8F0' },
+  { id: 'raccords', cat: 'tuyauterie', brand: 'Topaz', name: 'Raccords et accessoires', desc: 'Coudes, tés, manchons, colle PVC.', price: null, unit: 'unité', min: 1, rank: 6, ill: 'tuyau', tint: '#F1F5F9' },
   { id: 'outillage', cat: 'outillage', name: 'Outillage de chantier', desc: 'Demandez la liste du matériel disponible.', price: null, unit: 'unité', min: 1, rank: 9, ill: 'outil', tint: '#E7E5E4' }
 ];
 
 const PACKS = [
-  { name: 'Pack dalle 20 m²', items: ['Ciment Portland', 'Fer à béton Ø 12 et Ø 8'] },
+  { name: 'Pack dalle 20 m²', items: ['Ciment SOL 42.5R', 'Fer à béton Ø 12 et Ø 8'] },
   { name: 'Pack plomberie', items: ['Tuyaux PVC', 'Raccords et accessoires', 'Colle PVC'] },
   { name: 'Pack finition peinture', items: ['Peinture à eau', 'Peinture à huile', 'Outillage de peinture'] }
 ];
@@ -632,25 +654,43 @@ function card(p) {
   return `<article class="card prod">
     <div class="prod-img" style="background:${p.tint}">${p.rank <= 2 ? '<span class="badge">Top vente</span>' : ''}${ILL[p.ill]}</div>
     <span class="stock">● En stock</span>
-    <h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>${priceHtml}${action}</article>`;
+    ${p.brand ? `<div class="brandrow"><span class="brand">${esc(p.brand)}</span>${usineDe(p.brand) ? `<span class="usine">Usine de ${esc(usineDe(p.brand))}</span>` : ''}</div>` : ''}<h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>${priceHtml}${action}</article>`;
+}
+function renderHero() {
+  const p = PRODUCTS.find(x => x.id === 'cim-portland'); if (!p) return;
+  $('#heroNom').textContent = p.name;
+  $('#heroPrix').innerHTML = p.price ? `${fmt(p.price)} <small>/ ${esc(p.unit)}</small>` : 'Prix sur demande';
 }
 function renderHome() {
+  renderHero();
   const catIll = { ciment: 'ciment', fer: 'fer', peinture: 'peinture', tuyauterie: 'tuyau', toiture: 'tole', outillage: 'outil' };
   $('#homeCats').innerHTML = CATS.map(c => {
     const n = PRODUCTS.filter(p => p.cat === c.id).length;
     if (!n) return '';
     return `<a class="cat" href="#${c.id}">${ILL[catIll[c.id] || 'outil']}<b>${esc(c.name)}</b><small>${n} produit${n > 1 ? 's' : ''}</small></a>`;
   }).join('') + `<a class="cat" href="#packs">${ILL.pack}<b>Packs chantier</b><small>${PACKS.length} packs</small></a>`;
+  const us = MARQUES.map(m => ({ ...m, prods: PRODUCTS.filter(p => p.brand === m.nom) })).filter(m => m.prods.length);
+  $('#usinesSec').hidden = !us.length;
+  $('#usinesGrid').innerHTML = us.map(m => {
+    const rayons = [...new Set(m.prods.map(p => (CATS.find(c => c.id === p.cat) || {}).name).filter(Boolean))];
+    return `<div class="card usine-card"><b>${esc(m.nom)}</b>${m.localite ? `<span class="lieu">📍 Usine de ${esc(m.localite)}</span>` : ''}<small>${esc(rayons.join(' · '))} — ${m.prods.length} produit${m.prods.length > 1 ? 's' : ''}</small><button type="button" class="btn btn-dark" data-usine="${esc(m.nom)}">Voir les produits ${esc(m.nom)}</button></div>`;
+  }).join('');
   $('#bestGrid').innerHTML = [...PRODUCTS].sort((a, b) => a.rank - b.rank).slice(0, 4).map(card).join('');
 }
-let currentCat = 'all', query = '';
+let currentCat = 'all', query = '', currentBrand = '';
 function renderCatalogue() {
   $('#filters').innerHTML = '<h3>Rayons</h3>' + [{ id: 'all', name: 'Tous les produits' }, ...CATS].map(c => {
     const n = c.id === 'all' ? PRODUCTS.length : PRODUCTS.filter(p => p.cat === c.id).length;
     return `<button type="button" class="${currentCat === c.id ? 'on' : ''}" data-cat="${c.id}">${esc(c.name)} <small>${n}</small></button>`;
   }).join('');
   const q = query.trim().toLowerCase();
-  let list = PRODUCTS.filter(p => (currentCat === 'all' || p.cat === currentCat) && (!q || (p.name + ' ' + p.desc + ' ' + p.cat).toLowerCase().includes(q)));
+  let list = PRODUCTS.filter(p => (currentCat === 'all' || p.cat === currentCat) && (!q || (p.name + ' ' + p.desc + ' ' + p.cat + ' ' + (p.brand || '')).toLowerCase().includes(q)));
+  const marques = [...new Set(list.map(p => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+  if (currentBrand && !marques.includes(currentBrand)) currentBrand = '';
+  const bb = $('#brandBar');
+  bb.hidden = marques.length < 2;
+  if (marques.length >= 2) bb.innerHTML = 'Marque :' + ['', ...marques].map(m => `<button type="button" class="${currentBrand === m ? 'on' : ''}" data-brand="${esc(m)}">${m ? esc(m) : 'Toutes'}</button>`).join('');
+  if (currentBrand) list = list.filter(p => p.brand === currentBrand);
   const s = $('#sort').value;
   const pv = p => p.price ?? Infinity;
   list.sort(s === 'asc' ? (a, b) => pv(a) - pv(b) : s === 'desc' ? (a, b) => (b.price ?? -1) - (a.price ?? -1) : s === 'name' ? (a, b) => a.name.localeCompare(b.name, 'fr') : (a, b) => a.rank - b.rank);
@@ -689,7 +729,7 @@ const PAGES = ['accueil', 'catalogue', 'packs', 'livraison', 'contact', 'panier'
 function route() {
   let h = (location.hash || '#accueil').slice(1);
   let page = h;
-  if (CATS.some(c => c.id === h)) { currentCat = h; page = 'catalogue'; }
+  if (CATS.some(c => c.id === h)) { if (currentCat !== h) currentBrand = ''; currentCat = h; page = 'catalogue'; }
   else if (h === 'catalogue') { currentCat = 'all'; }
   if (!PAGES.includes(page)) page = 'accueil';
   $$('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + page));
@@ -714,6 +754,11 @@ document.addEventListener('click', e => {
     setQty(t.dataset.cq, (cart[t.dataset.cq] || 0) + parseInt(t.dataset.d, 10));
   } else if (t.dataset.rm) {
     setQty(t.dataset.rm, 0);
+  } else if (t.dataset.usine) {
+    currentBrand = t.dataset.usine; currentCat = 'all';
+    if (location.hash !== '#catalogue') location.hash = 'catalogue'; else renderCatalogue();
+  } else if (t.dataset.brand !== undefined) {
+    currentBrand = t.dataset.brand; renderCatalogue();
   } else if (t.dataset.cat) {
     location.hash = t.dataset.cat === 'all' ? 'catalogue' : t.dataset.cat;
   } else if (t.id === 'clearQ') {
@@ -806,18 +851,20 @@ function chargerDonnees() {
   s.onload = async () => {
     try {
       SB = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, { auth: { persistSession: false } });
-      const [p, m, f] = await Promise.all([
+      const [p, m, f, mq] = await Promise.all([
         SB.from('produits').select('*').eq('actif', true).order('rang'),
         SB.from('magasins').select('id,nom,adresse,telephone,whatsapp').eq('actif', true).order('nom'),
-        SB.from('parametres').select('*').maybeSingle()
+        SB.from('parametres').select('*').maybeSingle(),
+        SB.from('marques').select('*').eq('actif', true).order('nom')
       ]);
       if (!f.error && f.data && f.data.fidelite_active) {
         const r = f.data, remise = r.remise_type === 'pourcent' ? r.remise_valeur + ' %' : fmt(r.remise_valeur);
         $('#oFid').innerHTML = `⭐ <b>Programme fidélité :</b> votre numéro de téléphone vous fait gagner 1 point par tranche de ${fmt(r.tranche_gnf)} achetée (points crédités à la livraison). Dès ${r.seuil_points} points : ${remise} de remise en magasin.`;
         $('#oFid').hidden = false;
       }
+      if (!mq.error && mq.data) MARQUES = mq.data;
       if (!p.error && p.data.length) {
-        PRODUCTS = p.data.map(r => ({ id: r.id, cat: r.categorie, name: r.nom, desc: r.description || '', price: r.prix, unit: r.unite, min: 1, rank: r.rang, ill: ILL_CAT[r.categorie] || 'outil', tint: TINT_CAT[r.categorie] || '#E7E5E4' }));
+        PRODUCTS = p.data.map(r => ({ id: r.id, cat: r.categorie, brand: r.marque || '', name: r.nom, desc: r.description || '', price: r.prix, unit: r.unite, min: 1, rank: r.rang, ill: ILL_CAT[r.categorie] || 'outil', tint: TINT_CAT[r.categorie] || '#E7E5E4' }));
         renderHome(); refreshCart();
         if ($('#p-catalogue').classList.contains('on')) renderCatalogue();
         if ($('#p-panier').classList.contains('on')) renderCart();

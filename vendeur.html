@@ -86,6 +86,7 @@ tr:last-child td{border-bottom:0}
 .kpi span{display:block;margin-top:4px}
 .kpi b{font-size:24px;white-space:nowrap}
 .kpi.big b{color:var(--orange-ink)}
+.b-marque{background:#111827;color:#fff}
 .bar{display:inline-block;width:100%;height:8px;background:#F3F4F6;border-radius:6px;overflow:hidden;vertical-align:middle}
 .bar i{display:block;height:100%;background:var(--orange);border-radius:6px}
 .podium{display:flex;align-items:center;gap:16px;padding:16px 20px;margin-bottom:16px;background:linear-gradient(90deg,#111827,#1F2937);color:#fff}
@@ -216,7 +217,7 @@ async function q(promise) { const { data, error } = await promise; if (error) th
 if (!CFG.supabaseUrl || !CFG.supabaseAnonKey || !window.supabase) { show('vSetup'); throw new Error('config'); }
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
 
-const S = { user: null, profil: null, magasins: [], produits: [], vendeurs: [], params: null, mag: '', tab: 'tableau', filtre: 'nouvelle', periode: '7j', ticket: [] };
+const S = { user: null, profil: null, magasins: [], produits: [], vendeurs: [], params: null, marques: [], mag: '', tab: 'tableau', filtre: 'nouvelle', periode: '7j', ticket: [] };
 const estAdmin = () => S.profil && S.profil.role === 'admin';
 
 sb.auth.onAuthStateChange((evt, session) => {
@@ -237,6 +238,7 @@ async function demarrer() {
   S.produits = await q(sb.from('produits').select('*').order('rang'));
   if (estAdmin()) S.vendeurs = await q(sb.from('profils').select('*').order('nom'));
   try { S.params = await q(sb.from('parametres').select('*').maybeSingle()); } catch (e) { S.params = null; }
+  try { S.marques = await q(sb.from('marques').select('*').order('nom')); } catch (e) { S.marques = []; }
   S.mag = estAdmin() ? (sessionStorageGet('mag') || '') : S.profil.magasin_id;
   $('#whoName').textContent = S.profil.nom + (estAdmin() ? ' · Admin' : '');
   rendreMagasin(); rendreOnglets(); show('vApp'); afficher();
@@ -390,6 +392,7 @@ VUES.tableau = async v => {
     <div class="grid2">
       ${estAdmin() ? `<div class="card panel" style="grid-column:1/-1"><h2>Classement des vendeurs</h2>${vend.length ? `<div class="tw"><table><tr><th>#</th><th>Vendeur</th><th class="num">Comptoir</th><th class="num">Commandes</th><th class="num">Total</th><th>Part</th></tr>${vend.map((x, i) => `<tr><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><b>${esc(x.nom)}</b><br><span class="muted small">${x.nb_tickets} ticket(s) · ${x.nb_commandes} cmd</span></td><td class="num">${gnf(x.ca_comptoir)}</td><td class="num">${gnf(x.ca_commandes)}</td><td class="num"><b>${gnf(x.total)}</b></td><td style="min-width:110px">${barre(Number(x.total), maxVend)}<span class="small muted">${pct(Number(x.total), caTotal)} %</span></td></tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente sur la période.</p>'}</div>` : ''}
       <div class="card panel" style="grid-column:1/-1"><h2>Produits les plus vendus</h2>${st.top_produits.length ? `<div class="tw"><table><tr><th>#</th><th>Produit</th><th class="num">Quantité</th><th class="num">Montant</th><th></th></tr>${st.top_produits.map((p, i) => `<tr><td>${i + 1}</td><td><b>${esc(p.nom)}</b></td><td class="num">${qte(p.quantite)} <span class="muted small">${esc(p.unite || '')}</span></td><td class="num">${gnf(p.montant)}</td><td style="min-width:90px">${barre(Number(p.montant), maxProd)}</td></tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente sur la période.</p>'}</div>
+      ${(st.par_marque || []).length ? `<div class="card panel"><h2>Ventes par marque</h2><div class="tw"><table><tr><th>Marque</th><th class="num">Quantité</th><th class="num">Montant</th><th>Part</th></tr>${st.par_marque.map(m => `<tr><td><b>${esc(m.marque)}</b></td><td class="num">${qte(m.quantite)}</td><td class="num">${gnf(m.montant)}</td><td style="min-width:110px">${barre(Number(m.montant), Math.max(...st.par_marque.map(x => Number(x.montant)), 1))}<span class="small muted">${pct(Number(m.montant), st.par_marque.reduce((t, x) => t + Number(x.montant), 0))} %</span></td></tr>`).join('')}</table></div></div>` : ''}
       ${estAdmin() && !S.mag ? `<div class="card panel"><h2>Chiffre d'affaires par magasin</h2><div class="tw"><table><tr><th>Magasin</th><th class="num">CA</th><th>Part</th></tr>${S.magasins.map(m => { const x = st.par_magasin.find(y => y.magasin_id === m.id); const ca = x ? Number(x.ca) : 0; return `<tr><td>${esc(m.nom)}</td><td class="num">${gnf(ca)}</td><td style="min-width:110px">${barre(ca, caTotal)}<span class="small muted">${pct(ca, caTotal)} %</span></td></tr>`; }).join('')}</table></div></div>` : ''}
       <div class="card panel"><h2>Modes de paiement (comptoir)</h2>${st.paiements.length ? `<div class="tw"><table>${st.paiements.map(p => `<tr><td>${esc(p.paiement)}</td><td class="num">${gnf(p.ca)}</td><td style="min-width:110px">${barre(Number(p.ca), Number(co.ca))}<span class="small muted">${pct(Number(p.ca), Number(co.ca))} %</span></td></tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente comptoir sur la période.</p>'}</div>
       <div class="card panel"><h2>Meilleurs clients</h2>${st.top_clients.length ? `<div class="tw"><table><tr><th>Client</th><th class="num">Achats</th><th class="num">Montant</th></tr>${st.top_clients.map(c => `<tr><td><b>${esc(c.nom || 'Client')}</b><br><span class="muted small">${esc(telLisible(c.telephone))}</span></td><td class="num">${c.nb}</td><td class="num">${gnf(c.total)}</td></tr>`).join('')}</table></div><button class="btn btn-l btn-s" data-goto="clients">Voir tous les clients</button>` : '<p class="muted">Aucun client identifié sur la période. Saisissez le téléphone du client à chaque vente pour suivre ses achats et ses points.</p>'}</div>
@@ -657,19 +660,39 @@ VUES.vendeurs = async v => {
 
 VUES.produits = async v => {
   S.produits = await q(sb.from('produits').select('*').order('rang'));
+  try { S.marques = await q(sb.from('marques').select('*').order('nom')); } catch (e) { S.marques = []; }
+  const panneauMarques = `<div class="card panel" style="margin-top:16px"><div class="head" style="margin:0"><h2>Marques & usines partenaires</h2><button class="btn btn-o btn-s" data-edit-marque="">+ Nouvelle marque</button></div>
+    <div class="tw"><table><tr><th>Marque</th><th>Usine (localité)</th><th class="num">Produits</th><th>Sur le site</th><th></th></tr>
+    ${S.marques.map(m => `<tr><td><span class="badge b-marque">${esc(m.nom)}</span></td><td>${esc(m.localite || '—')}${m.description ? `<br><span class="muted small">${esc(m.description)}</span>` : ''}</td><td class="num">${S.produits.filter(p => p.marque === m.nom).length}</td><td><span class="badge ${m.actif ? 'b-ok' : 'b-annulee'}">${m.actif ? 'Visible' : 'Masquée'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-marque="${esc(m.nom)}">Modifier</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucune marque. Exécutez usines.sql dans Supabase.</td></tr>'}
+    </table></div></div>`;
   v.innerHTML = `<div class="head"><h1>Produits & prix</h1><button class="btn btn-o" data-edit-prod="">+ Nouveau produit</button></div>
     <p class="muted small" style="margin-top:-8px">Les prix modifiés ici s'affichent immédiatement sur le site. Laissez le prix vide pour « Prix sur demande ».</p>
-    <div class="card panel"><div class="tw"><table><tr><th>Ordre</th><th>Produit</th><th>Rayon</th><th class="num">Prix</th><th>Unité</th><th>Sur le site</th><th></th></tr>
-    ${S.produits.map(p => `<tr><td>${p.rang}</td><td><b>${esc(p.nom)}</b><br><span class="muted small">${esc(p.description || '')}</span></td><td>${esc(CATS[p.categorie] || p.categorie)}</td><td class="num">${p.prix != null ? gnf(p.prix) : '<span class="muted">sur demande</span>'}</td><td>${esc(p.unite)}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Visible' : 'Masqué'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-prod="${p.id}">Modifier</button></td></tr>`).join('')}
-    </table></div></div>`;
+    <div class="card panel"><div class="tw"><table><tr><th>Ordre</th><th>Produit</th><th>Marque</th><th>Rayon</th><th class="num">Prix</th><th>Unité</th><th>Sur le site</th><th></th></tr>
+    ${S.produits.map(p => `<tr><td>${p.rang}</td><td><b>${esc(p.nom)}</b><br><span class="muted small">${esc(p.description || '')}</span></td><td>${p.marque ? `<span class="badge b-marque">${esc(p.marque)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(CATS[p.categorie] || p.categorie)}</td><td class="num">${p.prix != null ? gnf(p.prix) : '<span class="muted">sur demande</span>'}</td><td>${esc(p.unite)}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Visible' : 'Masqué'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-prod="${p.id}">Modifier</button></td></tr>`).join('')}
+    </table></div></div>${panneauMarques}`;
 };
 
 
 /* Tableau de bord, clients et fidélité */
 document.addEventListener('click', async e => {
-  const d = e.target.closest('[data-periode],[data-export],[data-histo],[data-ajust],[data-regles]'); if (!d) return;
+  const d = e.target.closest('[data-periode],[data-export],[data-histo],[data-ajust],[data-regles],[data-edit-marque]'); if (!d) return;
   const x = d.dataset;
   if (x.periode) { S.periode = x.periode; afficher(); return; }
+  if (x.editMarque !== undefined) {
+    const m = S.marques.find(y => y.nom === x.editMarque) || { actif: true };
+    dialogue(m.nom ? 'Modifier la marque' : 'Nouvelle marque / usine', `
+      <div class="field"><label for="fMNom">Nom de la marque *</label><input id="fMNom" value="${esc(m.nom || '')}" placeholder="ex. SOL"></div>
+      <div class="field"><label for="fMLoc">Localité de l'usine</label><input id="fMLoc" value="${esc(m.localite || '')}" placeholder="ex. Bawa"></div>
+      <div class="field"><label for="fMDesc">Description (facultatif)</label><input id="fMDesc" value="${esc(m.description || '')}" placeholder="ex. Cimenterie, partenaire depuis 2026"></div>
+      <label class="chk"><input type="checkbox" id="fMAct" ${m.actif ? 'checked' : ''}><span>Afficher cette usine sur le site</span></label>
+      ${m.nom ? '<p class="muted small" style="margin:0">Si vous changez le nom, tous les produits de cette marque sont mis à jour.</p>' : ''}`, async () => {
+      const row = { nom: val('fMNom'), localite: val('fMLoc') || null, description: val('fMDesc') || null, actif: $('#fMAct').checked };
+      if (!row.nom) throw new Error('Le nom de la marque est obligatoire');
+      if (m.nom) await q(sb.from('marques').update(row).eq('nom', m.nom)); else await q(sb.from('marques').insert(row));
+      toast('Marque enregistrée'); afficher();
+    });
+    return;
+  }
   if ('export' in x) { d.disabled = true; try { await exporterVentes(); } catch (err) { toast(erreur(err), 1); } d.disabled = false; return; }
   if (x.histo) { try { await historiquePoints(x.histo); $('#dlgCancel').hidden = true; } catch (err) { toast(erreur(err), 1); } return; }
   if (x.ajust) {
@@ -836,12 +859,13 @@ document.addEventListener('click', async e => {
     dialogue(p.id ? 'Modifier le produit' : 'Nouveau produit', `
       <div class="field"><label for="fNom">Nom *</label><input id="fNom" value="${esc(p.nom || '')}"></div>
       <div class="field"><label for="fDesc">Description courte</label><input id="fDesc" value="${esc(p.description || '')}"></div>
+      <div class="field"><label for="fMarque">Marque / usine</label><select id="fMarque"><option value="">— Sans marque —</option>${S.marques.map(m => `<option value="${esc(m.nom)}" ${m.nom === p.marque ? 'selected' : ''}>${esc(m.nom)}${m.localite ? ' (usine de ' + esc(m.localite) + ')' : ''}</option>`).join('')}</select><span class="muted small">Nouvelle usine ? Créez-la d'abord dans « Marques & usines » plus bas sur cette page.</span></div>
       <div class="row"><div class="field"><label for="fCat">Rayon</label><select id="fCat">${Object.entries(CATS).map(([k, t]) => `<option value="${k}" ${k === p.categorie ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="field"><label for="fPrix">Prix (GNF, vide = sur demande)</label><input id="fPrix" type="number" min="0" step="1" value="${p.prix ?? ''}"></div>
       <div class="field"><label for="fUnite">Unité</label><input id="fUnite" value="${esc(p.unite)}" placeholder="sac, barre, m³…"></div>
       <div class="field"><label for="fRang">Ordre d'affichage</label><input id="fRang" type="number" step="1" value="${p.rang}"></div></div>
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fActif" ${p.actif ? 'checked' : ''}> Visible sur le site</label>`, async () => {
-      const row = { nom: val('fNom'), description: val('fDesc') || null, categorie: val('fCat'), prix: val('fPrix') === '' ? null : Math.round(Number(val('fPrix'))), unite: val('fUnite') || 'unité', rang: parseInt(val('fRang'), 10) || 99, actif: $('#fActif').checked };
+      const row = { nom: val('fNom'), description: val('fDesc') || null, marque: val('fMarque') || null, categorie: val('fCat'), prix: val('fPrix') === '' ? null : Math.round(Number(val('fPrix'))), unite: val('fUnite') || 'unité', rang: parseInt(val('fRang'), 10) || 99, actif: $('#fActif').checked };
       if (!row.nom) throw new Error('Le nom est obligatoire.');
       if (p.id) await q(sb.from('produits').update(row).eq('id', p.id));
       else {
