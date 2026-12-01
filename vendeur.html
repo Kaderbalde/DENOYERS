@@ -47,6 +47,21 @@ button,input,select,textarea{font:inherit;color:inherit}
 .store select{background:var(--ink-2);color:#fff;border:1px solid #374151;border-radius:var(--r-sm);padding:8px 10px;min-height:40px}
 .store .pill{background:var(--ink-2);border-radius:20px;padding:7px 14px;font-weight:600;font-size:14px}
 .who{display:flex;align-items:center;gap:10px;font-size:14px}
+.cloche{position:relative;background:transparent;border:1px solid #4B5563;color:#fff;border-radius:8px;min-height:36px;padding:4px 10px;cursor:pointer;font-size:17px}
+.cloche .n{position:absolute;top:-7px;right:-7px;background:var(--red);color:#fff;border-radius:10px;font-size:11px;font-weight:800;padding:1px 6px}
+.cloche.rupt{border-color:var(--red);animation:clig 1.2s ease-in-out 3}
+@keyframes clig{50%{background:var(--red)}}
+.alertbar{max-width:1280px;margin:12px auto 0;padding:10px 14px;border-radius:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-weight:600}
+.alertbar.rupt{background:var(--red-soft);color:var(--red);border:1px solid #FCA5A5}
+.alertbar.seuil{background:#FFEDD5;color:#9A3412;border:1px solid #FDBA74}
+.alertbar .btn{margin-left:auto}
+.al-list{display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow:auto}
+.al{border-radius:8px;padding:10px 12px;border-left:5px solid}
+.al.rupture{background:var(--red-soft);border-color:var(--red)} .al.seuil{background:#FFEDD5;border-color:#F97316}
+.al.nouv b::after{content:' • nouveau';color:var(--red);font-size:12px}
+.b-revendeur{background:#DBEAFE;color:#1E40AF} .b-gros{background:#DCFCE7;color:#166534}
+.b-en_cours{background:#FFEDD5;color:#9A3412} .b-acceptee{background:var(--green-soft);color:var(--green)} .b-refusee{background:var(--red-soft);color:var(--red)}
+.stockwarn{color:var(--red);font-weight:700;font-size:13px}
 .who .btn{background:transparent;color:#fff;border:1px solid #4B5563}
 .tabs{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:60px;z-index:15}
 .tabs-in{max-width:1280px;margin:0 auto;padding:0 12px;display:flex;overflow-x:auto}
@@ -118,7 +133,7 @@ dialog .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .setup{max-width:640px;margin:60px auto;padding:30px}
 @media (max-width:720px){
   .top-in{padding:10px 14px} .store{margin-left:0;order:3;width:100%} .store select{flex:1}
-  .who span{display:none}
+  #whoName{display:none} .cloche .n[hidden]{display:none}
   .tabs{top:108px}
   main{padding:16px 12px 60px}
   .order{grid-template-columns:1fr} .order .acts{flex-direction:row;flex-wrap:wrap;min-width:0}
@@ -173,9 +188,10 @@ dialog .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
   <header class="top"><div class="top-in">
     <a class="brand" href="index.html" title="Voir le site"><svg viewBox="0 0 100 110" width="30" height="33" aria-hidden="true" style="color:#fff"><use href="#dlogo"/></svg><span><b>DENOYERS</b><small>ESPACE GESTION</small></span></a>
     <div class="store" id="storeBox"></div>
-    <div class="who"><span id="whoName"></span><button class="btn btn-s" data-logout>Déconnexion</button></div>
+    <div class="who"><button type="button" class="cloche" id="cloche" title="Alertes de stock" aria-label="Alertes de stock">🔔<span class="n" id="clocheN" hidden></span></button><span id="whoName"></span><button class="btn btn-s" data-logout>Déconnexion</button></div>
   </div></header>
   <nav class="tabs" aria-label="Sections"><div class="tabs-in" id="tabs"></div></nav>
+  <div id="alertBar" hidden></div>
   <main id="view"></main>
 </div>
 
@@ -242,6 +258,7 @@ async function demarrer() {
   S.mag = estAdmin() ? (sessionStorageGet('mag') || '') : S.profil.magasin_id;
   $('#whoName').textContent = S.profil.nom + (estAdmin() ? ' · Admin' : '');
   rendreMagasin(); rendreOnglets(); show('vApp'); afficher();
+  demarrerAlertes();
 }
 function sessionStorageGet(k) { try { return sessionStorage.getItem('denoyers-' + k); } catch (e) { return null; } }
 function sessionStorageSet(k, v) { try { sessionStorage.setItem('denoyers-' + k, v); } catch (e) {} }
@@ -282,7 +299,7 @@ $('#recoverForm').onsubmit = async e => {
   try { await q(sb.auth.updateUser({ password: p })); history.replaceState(null, '', location.pathname); msg($('#rMsg'), 'Mot de passe enregistré.', true); setTimeout(demarrer, 800); }
   catch (err) { msg($('#rMsg'), erreur(err)); }
 };
-document.addEventListener('click', async e => { if (e.target.closest('[data-logout]')) { await sb.auth.signOut(); show('vLogin'); } });
+document.addEventListener('click', async e => { if (e.target.closest('[data-logout]')) { clearInterval(alerteTimer); S.alertes = []; $('#alertBar').hidden = true; await sb.auth.signOut(); show('vLogin'); } });
 
 /* ---------------- En-tête : magasin et onglets ---------------- */
 function rendreMagasin() {
@@ -296,11 +313,11 @@ function rendreMagasin() {
 }
 const ONGLETS = [
   ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['clients', 'Clients & fidélité'],
-  ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
+  ['pro', 'Demandes pro', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
   $('#tabs').innerHTML = ONGLETS.filter(o => !o[2] || estAdmin()).map(([id, t]) =>
-    `<button class="${S.tab === id ? 'on' : ''}" data-tab="${id}">${t}${id === 'commandes' && nNouvelles ? `<span class="n">${nNouvelles}</span>` : ''}</button>`).join('');
+    `<button class="${S.tab === id ? 'on' : ''}" data-tab="${id}">${t}${id === 'commandes' && nNouvelles ? `<span class="n">${nNouvelles}</span>` : ''}${id === 'pro' && S._nPro ? `<span class="n">${S._nPro}</span>` : ''}</button>`).join('');
 }
 $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; afficher(); };
 
@@ -308,8 +325,8 @@ async function afficher() {
   rendreOnglets(S._nNouv);
   const v = $('#view'); v.innerHTML = '<p class="muted">Chargement…</p>';
   try { await VUES[S.tab](v); } catch (err) {
-    const m = erreur(err), manque = /stats_periode|enregistrer_vente|tickets|clients|parametres|schema cache|does not exist/i.test(m);
-    v.innerHTML = `<div class="err">${manque ? 'La mise à jour de la base n\'est pas encore installée : exécutez le fichier <b>supabase/fidelite-stats.sql</b> dans Supabase (SQL Editor), puis rechargez la page.' : esc(m)}</div>`;
+    const m = erreur(err), manque = /stats_periode|enregistrer_vente|tickets|clients|parametres|demandes_pro|alertes|prix_gros|schema cache|does not exist/i.test(m);
+    v.innerHTML = `<div class="err">${manque ? 'La mise à jour de la base n\'est pas encore installée : exécutez le fichier <b>supabase/pro-alertes.sql</b> (et avant lui <b>mise-a-jour-decembre.sql</b> si ce n\'est pas déjà fait) dans Supabase (SQL Editor), puis rechargez la page.' : esc(m)}</div>`;
   }
   window.scrollTo(0, 0);
 }
@@ -439,7 +456,7 @@ VUES.commandes = async v => {
 function carteCommande(c) {
   const tel = String(c.client_tel || '').replace(/\D/g, '');
   const waClient = 'https://wa.me/' + (tel.startsWith('224') ? tel : '224' + tel);
-  const lignes = (c.lignes || []).map(l => `<li>${qte(l.quantite)} × ${esc(l.nom)}${l.prix ? ' — ' + gnf(l.prix * l.quantite) : ' — <span class="muted">prix à confirmer</span>'}</li>`).join('');
+  const lignes = (c.lignes || []).map(l => `<li>${qte(l.quantite)} × ${esc(l.nom)}${l.prix ? ' — ' + gnf(l.prix * l.quantite) : ' — <span class="muted">prix à confirmer</span>'}${l.tarif === 'gros' ? ' <span class="badge b-gros">prix de gros</span>' : ''}</li>`).join('');
   const actions = [];
   if (c.statut === 'nouvelle') actions.push(`<button class="btn btn-d btn-s" data-statut="confirmee" data-id="${c.id}">Confirmer</button>`);
   if (c.statut === 'nouvelle' || c.statut === 'confirmee') actions.push(`<button class="btn btn-g btn-s" data-statut="livree" data-id="${c.id}">Marquer livrée</button>`, `<button class="btn btn-r btn-s" data-statut="annulee" data-id="${c.id}">Annuler</button>`);
@@ -447,7 +464,7 @@ function carteCommande(c) {
   const reassign = estAdmin() ? `<select class="btn-l" style="border-radius:8px;padding:6px;min-height:36px" data-assign="${c.id}" aria-label="Attribuer à un magasin"><option value="">Non attribuée</option>${S.magasins.map(m => `<option value="${m.id}" ${m.id === c.magasin_id ? 'selected' : ''}>${esc(m.nom)}</option>`).join('')}</select>` : '';
   return `<article class="card order">
     <div>
-      <h3>Commande #${c.id} <span class="badge b-${c.statut}">${STATUTS[c.statut]}</span>${!S.mag ? `<span class="muted small">${esc(c.magasin_id ? nomMagasin(c.magasin_id) : 'Non attribuée')}</span>` : ''}</h3>
+      <h3>Commande #${c.id} <span class="badge b-${c.statut}">${STATUTS[c.statut]}</span>${c.type_client === 'revendeur' ? '<span class="badge b-revendeur">Revendeur</span>' : ''}${!S.mag ? `<span class="muted small">${esc(c.magasin_id ? nomMagasin(c.magasin_id) : 'Non attribuée')}</span>` : ''}</h3>
       <div class="muted small">${dt(c.created_at)} · Paiement : ${esc(c.paiement || '—')} · Souhaitée : ${esc(c.date_souhaitee || '—')}</div>
       <div style="margin-top:8px"><b>${esc(c.client_nom)}</b> · <a href="tel:${esc(c.client_tel)}">${esc(c.client_tel)}</a> · <a href="${waClient}" target="_blank" rel="noopener">WhatsApp</a></div>
       <div class="small">📍 ${esc([c.zone, c.quartier].filter(Boolean).join(', '))}${c.repere ? ' — ' + esc(c.repere) : ''}</div>
@@ -475,10 +492,12 @@ function calculRemise(st) {
 }
 
 VUES.ventes = async v => {
-  const [tickets, lignes] = await Promise.all([
+  const [tickets, lignes, stocksMag] = await Promise.all([
     q(filtreMag(sb.from('tickets').select('*')).gte('created_at', debutJour()).order('created_at', { ascending: false })),
-    q(filtreMag(sb.from('ventes').select('*')).gte('created_at', debutJour()))
+    q(filtreMag(sb.from('ventes').select('*')).gte('created_at', debutJour())),
+    S.mag ? q(sb.from('stocks').select('produit_id,quantite').eq('magasin_id', S.mag)) : Promise.resolve([])
   ]);
+  S.stockMag = Object.fromEntries(stocksMag.map(x => [x.produit_id, Number(x.quantite)]));
   const total = tickets.reduce((t, x) => t + Number(x.total), 0);
   const actifs = S.produits.filter(p => p.actif);
   S.client = null; S.remise = false;
@@ -487,7 +506,7 @@ VUES.ventes = async v => {
     <div class="card panel">
       <h2>Nouvelle vente</h2>
       <form id="venteLigne" class="row" novalidate>
-        <div class="field" style="grid-column:span 2"><label for="vProd">Produit</label><select id="vProd">${actifs.map(p => `<option value="${p.id}">${esc(p.nom)}${p.prix ? ' — ' + gnf(p.prix) + ' / ' + esc(p.unite) : ''}</option>`).join('')}</select></div>
+        <div class="field" style="grid-column:span 2"><label for="vProd">Produit</label><select id="vProd">${actifs.map(p => { const sq = S.stockMag[p.id] || 0; return `<option value="${p.id}">${sq <= 0 ? '⛔ ' : ''}${esc(p.nom)}${p.prix ? ' — ' + gnf(p.prix) + ' / ' + esc(p.unite) : ''} · stock : ${qte(sq)}</option>`; }).join('')}</select><span class="small muted" id="vInfo"></span></div>
         <div class="field"><label for="vQte">Quantité</label><input id="vQte" type="number" min="1" step="any" value="1"></div>
         <div class="field"><label for="vPrix">Prix unitaire (GNF)</label><input id="vPrix" type="number" min="0" step="1"></div>
         <div class="field" style="justify-content:flex-end"><button class="btn btn-l">Ajouter au ticket</button></div>
@@ -508,15 +527,28 @@ VUES.ventes = async v => {
         ${tickets.length ? `<div class="tw"><table><tr><th>Ticket</th><th>Articles</th><th class="num">Total</th><th>Vendeur</th>${S.mag ? '' : '<th>Magasin</th>'}</tr>${tickets.map(t => `<tr><td><b>n° ${t.numero}</b><br><span class="muted small">${new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${esc(t.paiement || '')}</span></td><td>${(parTicket[t.id] || []).map(l => `${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}`).join('<br>')}${t.client_nom || t.client_tel ? `<br><span class="muted small">👤 ${esc(t.client_nom || '')} ${esc(telLisible(t.client_tel))}${t.points_gagnes ? ` · +${t.points_gagnes} pts` : ''}</span>` : ''}</td><td class="num"><b>${gnf(t.total)}</b>${Number(t.remise) ? `<br><span class="small" style="color:var(--green)">remise −${gnf(t.remise)}</span>` : ''}</td><td>${esc(nomVendeur(t.vendeur_id))}</td>${S.mag ? '' : `<td>${esc(nomMagasin(t.magasin_id))}</td>`}</tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente enregistrée aujourd\'hui.</p>'}
       </div></div>`;
   if (!S.mag) return;
-  const majPrix = () => { const p = S.produits.find(p => p.id === $('#vProd').value); $('#vPrix').value = p && p.prix ? p.prix : ''; };
-  $('#vProd').onchange = majPrix; majPrix(); rendreTicket();
+  // Prix : tarif de gros automatique dès la quantité minimale ; avertit si la quantité dépasse le stock
+  const majPrix = () => {
+    const p = S.produits.find(p => p.id === $('#vProd').value); if (!p) return;
+    const qv = Number($('#vQte').value) || 0, dejaTicket = S.ticket.filter(l => l.produit_id === p.id).reduce((a, l) => a + l.quantite, 0);
+    const gros = p.prix_gros != null && p.gros_min && qv >= Number(p.gros_min);
+    $('#vPrix').value = gros ? p.prix_gros : (p.prix ?? '');
+    const dispo = (S.stockMag[p.id] || 0) - dejaTicket;
+    const infos = [];
+    if (p.prix_gros != null && p.gros_min) infos.push(gros ? `<span class="badge b-gros">prix de gros appliqué</span>` : `Gros : ${gnf(p.prix_gros)} dès ${qte(p.gros_min)} ${esc(p.unite)}`);
+    infos.push(dispo <= 0 ? '<span class="stockwarn">⛔ Rupture : plus de stock dans ce magasin</span>' : qv > dispo ? `<span class="stockwarn">⚠ Stock insuffisant : ${qte(dispo)} disponible(s)</span>` : `Disponible : ${qte(dispo)} ${esc(p.unite)}`);
+    $('#vInfo').innerHTML = infos.join(' · ');
+  };
+  $('#vProd').onchange = majPrix; $('#vQte').oninput = majPrix; majPrix(); rendreTicket();
   $('#venteLigne').onsubmit = e => {
     e.preventDefault();
     const quantite = Number($('#vQte').value), prix = Number($('#vPrix').value);
     if (!(quantite > 0)) return toast('Quantité invalide', 1);
     if ($('#vPrix').value === '' || prix < 0) return toast('Indiquez le prix unitaire', 1);
-    S.ticket.push({ produit_id: $('#vProd').value, quantite, prix_unitaire: Math.round(prix) });
-    $('#vQte').value = 1; rendreTicket();
+    const pid = $('#vProd').value, dispo = (S.stockMag[pid] || 0) - S.ticket.filter(l => l.produit_id === pid).reduce((a, l) => a + l.quantite, 0);
+    if (quantite > dispo && !confirm(`Attention : il ne reste que ${qte(Math.max(0, dispo))} en stock pour ${nomProduit(pid)}.\nLe stock deviendra négatif. Vérifiez puis corrigez le stock.\n\nAjouter quand même ?`)) return;
+    S.ticket.push({ produit_id: pid, quantite, prix_unitaire: Math.round(prix) });
+    $('#vQte').value = 1; majPrix(); rendreTicket();
   };
   let tmr;
   $('#vTel').oninput = () => { clearTimeout(tmr); tmr = setTimeout(chercherClient, 400); };
@@ -529,6 +561,7 @@ VUES.ventes = async v => {
       const r = await rpc('enregistrer_vente', { p: { magasin_id: S.mag, client_tel: telSaisi || null, client_nom: $('#vClient').value.trim() || null, paiement: $('#vPay').value, utiliser_remise: !!(S.client && S.remise), lignes: S.ticket } });
       const lignesTicket = S.ticket.slice(); S.ticket = [];
       recu(r, lignesTicket, normTel(telSaisi), $('#vClient').value.trim(), $('#vPay').value);
+      chargerAlertes();
     } catch (err) { toast(erreur(err), 1); b.disabled = false; }
   };
 };
@@ -724,9 +757,9 @@ VUES.produits = async v => {
     ${S.marques.map(m => `<tr><td><span class="badge b-marque">${esc(m.nom)}</span></td><td>${esc(m.localite || '—')}${m.description ? `<br><span class="muted small">${esc(m.description)}</span>` : ''}</td><td class="num">${S.produits.filter(p => p.marque === m.nom).length}</td><td><span class="badge ${m.actif ? 'b-ok' : 'b-annulee'}">${m.actif ? 'Visible' : 'Masquée'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-marque="${esc(m.nom)}">Modifier</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucune marque. Exécutez usines.sql dans Supabase.</td></tr>'}
     </table></div></div>`;
   v.innerHTML = `<div class="head"><h1>Produits & prix</h1><button class="btn btn-o" data-edit-prod="">+ Nouveau produit</button></div>
-    <p class="muted small" style="margin-top:-8px">Les prix modifiés ici s'affichent immédiatement sur le site. Laissez le prix vide pour « Prix sur demande ».</p>
-    <div class="card panel"><div class="tw"><table><tr><th>Ordre</th><th>Produit</th><th>Marque</th><th>Rayon</th><th class="num">Prix</th><th>Unité</th><th>Sur le site</th><th></th></tr>
-    ${S.produits.map(p => `<tr><td>${p.rang}</td><td><b>${esc(p.nom)}</b><br><span class="muted small">${esc(p.description || '')}</span></td><td>${p.marque ? `<span class="badge b-marque">${esc(p.marque)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(CATS[p.categorie] || p.categorie)}</td><td class="num">${p.prix != null ? gnf(p.prix) : '<span class="muted">sur demande</span>'}</td><td>${esc(p.unite)}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Visible' : 'Masqué'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-prod="${p.id}">Modifier</button></td></tr>`).join('')}
+    <p class="muted small" style="margin-top:-8px">Les prix modifiés ici s'affichent immédiatement sur le site. Laissez le prix vide pour « Prix sur demande ». Le prix de gros s'applique automatiquement (site, panier et comptoir) dès la quantité minimale.</p>
+    <div class="card panel"><div class="tw"><table><tr><th>Ordre</th><th>Produit</th><th>Marque</th><th>Rayon</th><th class="num">Prix détail</th><th class="num">Prix de gros</th><th>Unité</th><th>Sur le site</th><th></th></tr>
+    ${S.produits.map(p => `<tr><td>${p.rang}</td><td><b>${esc(p.nom)}</b><br><span class="muted small">${esc(p.description || '')}</span></td><td>${p.marque ? `<span class="badge b-marque">${esc(p.marque)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(CATS[p.categorie] || p.categorie)}</td><td class="num">${p.prix != null ? gnf(p.prix) : '<span class="muted">sur demande</span>'}</td><td class="num">${p.prix_gros != null && p.gros_min ? `${gnf(p.prix_gros)}<br><span class="muted small">dès ${qte(p.gros_min)} ${esc(p.unite)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(p.unite)}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Visible' : 'Masqué'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-prod="${p.id}">Modifier</button></td></tr>`).join('')}
     </table></div></div>${panneauMarques}`;
 };
 
@@ -791,6 +824,118 @@ document.addEventListener('click', async e => {
   }
 });
 
+/* ---------------- Alertes de stock (seuil atteint / rupture) ---------------- */
+S.alertes = []; S.alertesConnues = null;
+const alerteNonVue = a => !(a.vue_par || []).includes(S.user.id);
+async function chargerAlertes() {
+  if (!S.user) return;
+  let a;
+  try { a = await q(sb.from('alertes').select('*').eq('resolue', false).order('created_at', { ascending: false }).limit(300)); }
+  catch (e) { return; }                       // table absente : pro-alertes.sql pas encore exécuté
+  if (!estAdmin()) a = a.filter(x => x.magasin_id === S.profil.magasin_id);
+  const nouvelles = S.alertesConnues ? a.filter(x => !S.alertesConnues.has(x.id + x.niveau) && alerteNonVue(x)) : [];
+  S.alertes = a; S.alertesConnues = new Set(a.map(x => x.id + x.niveau));
+  rendreAlertes();
+  if (nouvelles.length) {
+    const r = nouvelles.filter(x => x.niveau === 'rupture');
+    const texte = r.length ? `⛔ RUPTURE : ${r.map(x => nomProduit(x.produit_id)).slice(0, 3).join(', ')}${r.length > 3 ? '…' : ''} (${nomMagasin(r[0].magasin_id)})`
+      : `⚠ Stock bas : ${nouvelles.map(x => nomProduit(x.produit_id)).slice(0, 3).join(', ')}`;
+    toast(texte, 1);
+    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('DENOYERS · alerte de stock', { body: texte, tag: 'denoyers-stock' }); } catch (e) {}
+  }
+}
+function rendreAlertes() {
+  const a = S.alertes, nv = a.filter(alerteNonVue), r = a.filter(x => x.niveau === 'rupture');
+  const n = $('#clocheN'); n.hidden = !nv.length; n.textContent = nv.length;
+  $('#cloche').classList.toggle('rupt', nv.some(x => x.niveau === 'rupture'));
+  const bar = $('#alertBar');
+  if (!a.length) { bar.hidden = true; return; }
+  const sv = a.length - r.length;
+  bar.hidden = false; bar.className = 'alertbar ' + (r.length ? 'rupt' : 'seuil');
+  bar.innerHTML = `${r.length ? `⛔ ${r.length} produit${r.length > 1 ? 's' : ''} en rupture` : ''}${r.length && sv ? ' · ' : ''}${sv ? `⚠ ${sv} produit${sv > 1 ? 's' : ''} sous le seuil d'alerte` : ''}
+    <button class="btn btn-s btn-l" data-cloche>Voir les alertes${nv.length ? ` (${nv.length} nouvelle${nv.length > 1 ? 's' : ''})` : ''}</button>`;
+}
+function ouvrirAlertes() {
+  try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+  const a = [...S.alertes].sort((x, y) => (x.niveau === 'rupture' ? 0 : 1) - (y.niveau === 'rupture' ? 0 : 1));
+  const p = id => S.produits.find(x => x.id === id) || {};
+  dialogue('Alertes de stock', a.length ? `<div class="al-list">${a.map(x => `<div class="al ${x.niveau} ${alerteNonVue(x) ? 'nouv' : ''}">
+      <b>${x.niveau === 'rupture' ? '⛔ Rupture' : '⚠ Seuil atteint'} · ${esc(nomProduit(x.produit_id))}</b><br>
+      <span class="small">${esc(nomMagasin(x.magasin_id))} · stock : <b>${qte(x.quantite)} ${esc(p(x.produit_id).unite || '')}</b> (seuil ${qte(x.seuil)}) · depuis ${dt(x.created_at)}</span></div>`).join('')}</div>
+      <p class="muted small" style="margin:0">Une alerte disparaît toute seule quand le stock remonte au-dessus du seuil (réception de marchandise ou correction).</p>`
+    : '<p>Aucune alerte : tous les stocks sont au-dessus de leur seuil. 👍</p>', async () => {
+    const ids = S.alertes.filter(alerteNonVue).map(x => x.id);
+    if (ids.length) { await rpc('alertes_vues', { p_ids: ids }); S.alertes.forEach(x => { if (ids.includes(x.id)) x.vue_par = [...(x.vue_par || []), S.user.id]; }); }
+    rendreAlertes();
+  }, S.alertes.some(alerteNonVue) ? 'Marquer comme vues' : 'Fermer');
+}
+let alerteTimer;
+function demarrerAlertes() {
+  clearInterval(alerteTimer); S.alertesConnues = null;
+  chargerAlertes(); alerteTimer = setInterval(chargerAlertes, 60000);
+  if (estAdmin()) compterDemandesPro();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user) chargerAlertes(); });
+$('#cloche').onclick = ouvrirAlertes;
+
+/* ---------------- Demandes pro (dépôt-vente, revendeurs, fournisseurs) ---------------- */
+const TYPES_PRO = { revendeur: '🏪 Compte revendeur', depot_vente: '🤝 Dépôt-vente', fournisseur: '🏭 Fournisseur', autre: 'Autre' };
+const STATUTS_PRO = { nouvelle: 'Nouvelle', en_cours: 'En cours', acceptee: 'Acceptée', refusee: 'Refusée' };
+async function compterDemandesPro() {
+  try { const r = await sb.from('demandes_pro').select('id', { count: 'exact', head: true }).eq('statut', 'nouvelle'); S._nPro = r.count || 0; rendreOnglets(S._nNouv); } catch (e) {}
+}
+VUES.pro = async v => {
+  S.filtrePro = S.filtrePro || 'actives';
+  let req = sb.from('demandes_pro').select('*').order('created_at', { ascending: false }).limit(200);
+  if (S.filtrePro === 'actives') req = req.in('statut', ['nouvelle', 'en_cours']);
+  else if (S.filtrePro !== 'toutes') req = req.eq('type', S.filtrePro);
+  const d = await q(req);
+  compterDemandesPro();
+  const f = [['actives', 'À traiter'], ['revendeur', 'Revendeurs'], ['depot_vente', 'Dépôt-vente'], ['fournisseur', 'Fournisseurs'], ['toutes', 'Toutes']];
+  v.innerHTML = `<div class="head"><h1>Demandes pro</h1></div>
+    <p class="muted small" style="margin-top:-8px">Demandes envoyées depuis la page « Espace pro » du site : revendeurs, dépôts-ventes et fournisseurs qui proposent leurs produits.</p>
+    <div class="chips" style="margin-bottom:16px">${f.map(([k, t]) => `<button class="${S.filtrePro === k ? 'on' : ''}" data-filtre-pro="${k}">${t}</button>`).join('')}</div>
+    <div class="orders">${d.length ? d.map(x => {
+      const tel = String(x.telephone || '').replace(/\D/g, ''), wa = 'https://wa.me/' + (tel.startsWith('224') ? tel : '224' + tel);
+      const msgWa = encodeURIComponent(`Bonjour ${x.contact_nom}, ici DENOYERS. Nous avons bien reçu votre demande (${TYPES_PRO[x.type].replace(/^\S+ /, '')}). `);
+      return `<article class="card order"><div>
+        <h3>${TYPES_PRO[x.type] || x.type} · ${esc(x.entreprise)} <span class="badge b-${x.statut}">${STATUTS_PRO[x.statut]}</span></h3>
+        <div class="muted small">Reçue le ${dt(x.created_at)}${x.traite_par ? ' · suivie par ' + esc(nomVendeur(x.traite_par)) : ''}</div>
+        <div style="margin-top:8px"><b>${esc(x.contact_nom)}</b> · <a href="tel:${esc(x.telephone)}">${esc(telLisible(x.telephone))}</a> · <a href="${wa}?text=${msgWa}" target="_blank" rel="noopener">WhatsApp</a>${x.email ? ` · <a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : ''}</div>
+        <div class="small">📍 ${esc(x.ville || '—')}${x.activite ? ' · ' + esc(x.activite) : ''}</div>
+        ${x.produits ? `<div class="small" style="margin-top:6px"><b>Produits :</b> ${esc(x.produits)}</div>` : ''}
+        ${x.volume ? `<div class="small"><b>Volume :</b> ${esc(x.volume)}</div>` : ''}
+        ${x.message ? `<div class="small" style="margin-top:6px">💬 ${esc(x.message)}</div>` : ''}
+        ${x.note ? `<div class="small" style="margin-top:6px">📝 ${esc(x.note)}</div>` : ''}
+      </div><div class="acts">
+        ${x.statut === 'nouvelle' ? `<button class="btn btn-d btn-s" data-pro-statut="en_cours" data-id="${x.id}">Prendre en charge</button>` : ''}
+        ${x.statut !== 'acceptee' ? `<button class="btn btn-g btn-s" data-pro-statut="acceptee" data-id="${x.id}">Accepter</button>` : ''}
+        ${x.statut !== 'refusee' ? `<button class="btn btn-r btn-s" data-pro-statut="refusee" data-id="${x.id}">Refuser</button>` : ''}
+        ${x.statut === 'acceptee' || x.statut === 'refusee' ? `<button class="btn btn-l btn-s" data-pro-statut="en_cours" data-id="${x.id}">Rouvrir</button>` : ''}
+        <button class="btn btn-l btn-s" data-pro-note="${x.id}">Note</button>
+      </div></article>`; }).join('') : '<div class="card empty">Aucune demande dans cette catégorie.</div>'}</div>`;
+  S._pro = d;
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-cloche],[data-filtre-pro],[data-pro-statut],[data-pro-note]'); if (!b) return;
+  const x = b.dataset;
+  if ('cloche' in x) return ouvrirAlertes();
+  if (x.filtrePro) { S.filtrePro = x.filtrePro; return afficher(); }
+  if (x.proStatut) {
+    b.disabled = true;
+    try { await q(sb.from('demandes_pro').update({ statut: x.proStatut, traite_par: S.user.id }).eq('id', x.id)); toast('Demande mise à jour'); afficher(); }
+    catch (err) { toast(erreur(err), 1); b.disabled = false; }
+    return;
+  }
+  if (x.proNote) {
+    const d = (S._pro || []).find(y => String(y.id) === x.proNote) || {};
+    dialogue('Note interne', `<div class="field"><label for="fNotePro">Note (visible uniquement par l'administration)</label><textarea id="fNotePro" rows="4">${esc(d.note || '')}</textarea></div>`, async () => {
+      await q(sb.from('demandes_pro').update({ note: val('fNotePro') || null, traite_par: S.user.id }).eq('id', x.proNote));
+      toast('Note enregistrée'); afficher();
+    });
+  }
+});
+
 /* ---------------- Fenêtres de saisie ---------------- */
 function dialogue(titre, champs, onOk, bouton = 'Enregistrer') {
   const f = $('#dlgForm');
@@ -850,14 +995,14 @@ document.addEventListener('click', async e => {
           if (delta === 0) return;
         } else if (quantite === 0) throw new Error('Quantité invalide.');
         await q(sb.from('mouvements').insert({ magasin_id: S.mag, produit_id: val('fProd'), type: entree ? 'entree' : 'ajustement', quantite: delta, note: note || null, auteur_id: S.user.id }));
-        toast('Stock mis à jour'); afficher();
+        toast('Stock mis à jour'); afficher(); chargerAlertes();
       });
   }
   else if (d.seuil) {
     dialogue(`Seuil d'alerte · ${esc(nomProduit(d.seuil))}`, `<div class="field"><label for="fSeuil">Alerter quand le stock descend à</label><input id="fSeuil" type="number" min="0" step="any" value="${esc(d.val)}"></div>`, async () => {
       const s = Number(val('fSeuil')); if (!(s >= 0)) throw new Error('Valeur invalide.');
       await q(sb.from('stocks').upsert({ magasin_id: S.mag, produit_id: d.seuil, seuil_alerte: s }, { onConflict: 'magasin_id,produit_id' }));
-      toast('Seuil enregistré'); afficher();
+      toast('Seuil enregistré'); afficher(); chargerAlertes();
     });
   }
 
@@ -923,9 +1068,16 @@ document.addEventListener('click', async e => {
       <div class="field"><label for="fPrix">Prix (GNF, vide = sur demande)</label><input id="fPrix" type="number" min="0" step="1" value="${p.prix ?? ''}"></div>
       <div class="field"><label for="fUnite">Unité</label><input id="fUnite" value="${esc(p.unite)}" placeholder="sac, barre, m³…"></div>
       <div class="field"><label for="fRang">Ordre d'affichage</label><input id="fRang" type="number" step="1" value="${p.rang}"></div></div>
+      <div class="row"><div class="field"><label for="fGros">Prix de gros (GNF, vide = pas de gros)</label><input id="fGros" type="number" min="0" step="1" value="${p.prix_gros ?? ''}" placeholder="ex. 90000"></div>
+      <div class="field"><label for="fGrosMin">À partir de (quantité)</label><input id="fGrosMin" type="number" min="1" step="any" value="${p.gros_min ?? ''}" placeholder="ex. 50"></div></div>
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fActif" ${p.actif ? 'checked' : ''}> Visible sur le site</label>`, async () => {
       const row = { nom: val('fNom'), description: val('fDesc') || null, marque: val('fMarque') || null, categorie: val('fCat'), prix: val('fPrix') === '' ? null : Math.round(Number(val('fPrix'))), unite: val('fUnite') || 'unité', rang: parseInt(val('fRang'), 10) || 99, actif: $('#fActif').checked };
       if (!row.nom) throw new Error('Le nom est obligatoire.');
+      const g = val('fGros'), gm = val('fGrosMin');
+      if ((g === '') !== (gm === '')) throw new Error('Pour le prix de gros, remplissez le prix ET la quantité minimale (ou laissez les deux vides).');
+      row.prix_gros = g === '' ? null : Math.round(Number(g)); row.gros_min = gm === '' ? null : Number(gm);
+      if (row.prix_gros != null && !(row.gros_min > 0)) throw new Error('Quantité minimale invalide.');
+      if (row.prix_gros != null && row.prix != null && row.prix_gros > row.prix) throw new Error('Le prix de gros doit être inférieur ou égal au prix détail.');
       if (p.id) await q(sb.from('produits').update(row).eq('id', p.id));
       else {
         const base = row.nom.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'produit';

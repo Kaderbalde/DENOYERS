@@ -117,6 +117,12 @@ main{padding:26px 0 64px;min-height:60vh}
 .brandrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .usine{font-size:12px;color:var(--muted);font-weight:600}
 .usines{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.gros{display:block;font-size:13px;color:#166534;background:#DCFCE7;border-radius:6px;padding:4px 8px;margin:-4px 0 8px;align-self:flex-start}
+.tag-gros{background:#DCFCE7;color:#166534;border-radius:4px;padding:1px 6px;font-weight:700}
+.pro-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0 22px}
+.pro-opt{padding:18px;display:flex;flex-direction:column;gap:8px;cursor:pointer;border:2px solid transparent;text-align:left;font:inherit;background:#fff}
+.pro-opt b{font-size:18px}.pro-opt small{color:var(--muted)}
+.pro-opt.on{border-color:var(--orange);background:var(--orange-soft)}
 .usine-card{padding:18px;display:flex;flex-direction:column;gap:6px}
 .usine-card b{font-family:Montserrat,sans-serif;font-size:26px;font-weight:900;letter-spacing:.02em}
 .usine-card .lieu{color:var(--muted);font-weight:600}
@@ -268,7 +274,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
 
 <div class="util"><div class="wrap">
   <span><span>🚚 Livraison à Conakry et à l'intérieur du pays</span><span>Paiement à la livraison</span></span>
-  <span><a href="#livraison">Livraison &amp; zones</a><a href="#contact">Aide</a><a href="#packs">Espace pro</a></span>
+  <span><a href="#livraison">Livraison &amp; zones</a><a href="#contact">Aide</a><a href="#pro">Espace pro</a></span>
 </div></div>
 
 <header class="head"><div class="wrap">
@@ -446,6 +452,33 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
 </section>
 
 <!-- CONTACT -->
+<section class="page" id="p-pro">
+  <h1 class="page-title">Espace pro</h1>
+  <p class="lead">DENOYERS vend en gros et au détail. Boutiques, revendeurs, entreprises et fabricants : travaillons ensemble.</p>
+  <div class="pro-opts" id="proOpts">
+    <button type="button" class="card pro-opt on" data-pro="revendeur"><b>🏪 Compte revendeur</b><small>Vous tenez une boutique : commandez en gros au prix revendeur et revendez au détail.</small></button>
+    <button type="button" class="card pro-opt" data-pro="depot_vente"><b>🤝 Dépôt-vente</b><small>Nous déposons nos produits dans votre boutique. Vous payez ce qui est vendu.</small></button>
+    <button type="button" class="card pro-opt" data-pro="fournisseur"><b>🏭 Proposer vos produits</b><small>Usine, importateur ou grossiste : proposez-nous d'autres produits à mettre en vente.</small></button>
+  </div>
+  <form class="card box" id="proForm" novalidate>
+    <h2 id="proTitre">Ouvrir un compte revendeur</h2>
+    <div class="fields">
+      <div class="field"><label for="prEnt">Nom de la boutique ou de l'entreprise *</label><input id="prEnt" autocomplete="organization"></div>
+      <div class="field"><label for="prNom">Votre nom *</label><input id="prNom" autocomplete="name"></div>
+      <div class="field"><label for="prTel">Téléphone (WhatsApp) *</label><input id="prTel" type="tel" autocomplete="tel" placeholder="6XX XX XX XX"></div>
+      <div class="field"><label for="prMail">E-mail</label><input id="prMail" type="email" autocomplete="email"></div>
+      <div class="field"><label for="prVille">Ville et quartier *</label><input id="prVille" placeholder="Ex. : Kindia, marché central"></div>
+      <div class="field"><label for="prAct">Activité</label><input id="prAct" placeholder="Ex. : quincaillerie, BTP, usine de peinture"></div>
+    </div>
+    <div class="field"><label for="prProd" id="prProdLbl">Produits qui vous intéressent</label><textarea id="prProd" rows="3" placeholder="Ex. : ciment SOL 42.5, fer de 10 et 12, peinture Topaz"></textarea></div>
+    <div class="field"><label for="prVol">Volume estimé</label><input id="prVol" placeholder="Ex. : 200 sacs par mois"></div>
+    <div class="field"><label for="prMsg">Message</label><textarea id="prMsg" rows="3"></textarea></div>
+    <div class="err" id="prErr" hidden></div>
+    <button class="btn btn-orange" style="align-self:flex-start">Envoyer ma demande</button>
+    <div id="prReady" hidden></div>
+  </form>
+</section>
+
 <section class="page" id="p-contact">
   <h1 class="page-title">Contact &amp; dépôt</h1>
   <p class="lead">Venez voir le stock au dépôt, appelez-nous ou écrivez-nous sur WhatsApp.</p>
@@ -496,6 +529,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
         <div class="field"><label for="oDate">Livraison souhaitée</label><select id="oDate"><option>Dès que possible</option><option>Demain matin</option><option>Demain après-midi</option><option>Autre date (à préciser)</option></select></div>
         <div class="field"><label for="oPay">Paiement à la livraison</label><select id="oPay"><option>Espèces</option><option>Orange Money</option><option>MTN Mobile Money</option><option>Virement</option></select></div>
       </div>
+      <div class="field"><label for="oType">Vous êtes</label><select id="oType"><option value="particulier">Particulier ou chantier</option><option value="revendeur">Revendeur / boutique (achat pour revendre)</option></select></div>
       <p class="small" id="oFid" hidden style="margin:0;background:#FFEDD5;border-radius:8px;padding:10px 12px;color:#9A3412"></p>
       <div class="field" id="oMagField" hidden><label for="oMag">Magasin qui prépare votre commande</label><select id="oMag"></select></div>
       <div class="err" id="oErr" hidden></div>
@@ -515,7 +549,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
   <div class="fcols">
     <div><span style="display:flex;align-items:center;gap:10px"><svg viewBox="0 0 100 110" width="36" height="40" aria-hidden="true" style="color:#fff"><use href="#dlogo"/></svg><b style="font-family:Montserrat,sans-serif;font-size:22px;font-weight:800">DENOYERS</b></span><span style="font-size:12px;letter-spacing:1.2px;color:#9CA3AF">MATÉRIAUX <span style="color:#FF7A00">•</span> RESTAURATION <span style="color:#FF7A00">•</span> AGRICULTURE <span style="color:#FF7A00">•</span> FORMATION</span><span data-address></span><span>Lun – Sam · 08h00 – 18h30</span></div>
     <div><b>Produits</b><a href="#ciment">Ciment</a><a href="#fer">Fer à béton</a><a href="#peinture">Peinture</a><a href="#tuyauterie">Tuyauterie</a><a href="#toiture">Tôles &amp; toiture</a><a href="#outillage">Outillage</a></div>
-    <div><b>Services</b><a href="#livraison">Livraison et zones</a><a href="#livraison">Intérieur du pays</a><a href="#packs">Packs chantier</a><a href="#packs">Espace pro</a><a href="#contact">Demande de devis</a></div>
+    <div><b>Services</b><a href="#livraison">Livraison et zones</a><a href="#livraison">Intérieur du pays</a><a href="#packs">Packs chantier</a><a href="#pro">Espace pro</a><a href="#contact">Demande de devis</a></div>
     <div><b>Contact</b><span>Tél. : <span data-phone></span></span><a data-wa="Bonjour DENOYERS, je souhaite un renseignement." href="#">WhatsApp</a><a id="mapsLink2" href="#" target="_blank" rel="noopener">Voir sur Google Maps</a></div>
   </div>
   <div class="legal">
@@ -618,7 +652,9 @@ let cart = {};
 try { cart = JSON.parse(localStorage.getItem('denoyers-cart') || '{}') || {}; } catch (e) { cart = {}; }
 const saveCart = () => { try { localStorage.setItem('denoyers-cart', JSON.stringify(cart)); } catch (e) {} };
 const cartCount = () => Object.values(cart).reduce((a, b) => a + b, 0);
-const cartTotal = () => Object.entries(cart).reduce((t, [id, q]) => { const p = byId(id); return t + (p && p.price ? p.price * q : 0); }, 0);
+const estGros = (p, q) => !!(p && p.gros && p.grosMin && q >= p.grosMin);
+const prixU = (p, q) => estGros(p, q) ? p.gros : p.price;
+const cartTotal = () => Object.entries(cart).reduce((t, [id, q]) => { const p = byId(id); return t + (p && p.price ? prixU(p, q) * q : 0); }, 0);
 
 function addToCart(id, qty) {
   const p = byId(id); if (!p) return;
@@ -648,13 +684,14 @@ function card(p) {
   const priceHtml = p.price
     ? `<span class="price">${fmt(p.price).replace(' GNF', '')} <small>GNF / ${esc(p.unit)}</small></span>`
     : `<span class="price ask">Prix sur demande</span>`;
+  const grosHtml = p.price && p.gros && p.grosMin ? `<span class="gros">Prix de gros : <b>${fmt(p.gros)}</b> dès ${p.grosMin} ${esc(p.unit)}${p.grosMin > 1 ? 's' : ''}</span>` : '';
   const action = p.price
     ? `<div class="buy"><div class="qty"><button type="button" aria-label="Moins" data-step="-1">−</button><input type="number" min="${p.min}" value="${p.min}" aria-label="Quantité de ${esc(p.name)}"><button type="button" aria-label="Plus" data-step="1">+</button></div><button class="btn btn-orange" data-add="${p.id}">Ajouter</button></div>`
     : `<div class="buy"><a class="btn btn-dark" href="${waUrl('Bonjour DENOYERS, quel est le prix de : ' + p.name + ' ?')}" target="_blank" rel="noopener">Demander le prix</a></div>`;
   return `<article class="card prod">
     <div class="prod-img" style="background:${p.tint}">${p.rank <= 2 ? '<span class="badge">Top vente</span>' : ''}${ILL[p.ill]}</div>
     <span class="stock">● En stock</span>
-    ${p.brand ? `<div class="brandrow"><span class="brand">${esc(p.brand)}</span>${usineDe(p.brand) ? `<span class="usine">Usine de ${esc(usineDe(p.brand))}</span>` : ''}</div>` : ''}<h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>${priceHtml}${action}</article>`;
+    ${p.brand ? `<div class="brandrow"><span class="brand">${esc(p.brand)}</span>${usineDe(p.brand) ? `<span class="usine">Usine de ${esc(usineDe(p.brand))}</span>` : ''}</div>` : ''}<h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>${priceHtml}${grosHtml}${action}</article>`;
 }
 function renderHero() {
   const p = PRODUCTS.find(x => x.id === 'cim-portland'); if (!p) return;
@@ -717,15 +754,15 @@ function renderCart() {
   $('#cartLines').innerHTML = ids.map(id => {
     const p = byId(id), q = cart[id];
     return `<div class="line"><div class="thumb" style="background:${p.tint}">${ILL[p.ill].replace('width="96" height="80"', 'width="50" height="42"')}</div>
-      <div class="info"><b>${esc(p.name)}</b><small>${p.price ? fmt(p.price) + ' / ' + esc(p.unit) : 'Prix sur demande'}</small></div>
+      <div class="info"><b>${esc(p.name)}</b><small>${p.price ? fmt(prixU(p, q)) + ' / ' + esc(p.unit) : 'Prix sur demande'}${estGros(p, q) ? ' <span class="tag-gros">prix de gros</span>' : (p.gros && p.grosMin ? ` · gros dès ${p.grosMin}` : '')}</small></div>
       <div class="qty"><button type="button" aria-label="Moins" data-cq="${id}" data-d="-1">−</button><input type="number" min="0" value="${q}" data-ci="${id}" aria-label="Quantité de ${esc(p.name)}"><button type="button" aria-label="Plus" data-cq="${id}" data-d="1">+</button></div>
-      <span class="sum">${p.price ? fmt(p.price * q) : '—'}</span>
+      <span class="sum">${p.price ? fmt(prixU(p, q) * q) : '—'}</span>
       <button type="button" class="rm" data-rm="${id}">Retirer</button></div>`;
   }).join('');
 }
 
 /* ---------- Navigation ---------- */
-const PAGES = ['accueil', 'catalogue', 'packs', 'livraison', 'contact', 'panier'];
+const PAGES = ['accueil', 'catalogue', 'packs', 'livraison', 'contact', 'panier', 'pro'];
 function route() {
   let h = (location.hash || '#accueil').slice(1);
   let page = h;
@@ -800,20 +837,62 @@ $('#orderForm').addEventListener('submit', async e => {
     try {
       const { data, error } = await SB.rpc('passer_commande', { p: {
         client_nom: v('oName'), client_tel: v('oPhone'), zone: v('oZone'), quartier: v('oQuartier'), repere: v('oRepere'),
-        date_souhaitee: v('oDate'), paiement: v('oPay'), magasin_id: v('oMag') || null,
+        date_souhaitee: v('oDate'), paiement: v('oPay'), magasin_id: v('oMag') || null, type_client: v('oType'),
         lignes: Object.entries(cart).filter(([id]) => byId(id)).map(([id, q]) => ({ produit_id: id, quantite: q })) } });
       if (error) throw error; numero = data;
     } catch (x) { console.warn('Commande non enregistrée en base', x); }
     btn.disabled = false; btn.textContent = 'Valider et envoyer sur WhatsApp';
   }
-  const lines = Object.entries(cart).filter(([id]) => byId(id)).map(([id, q]) => { const p = byId(id); return '• ' + q + ' × ' + p.name + (p.price ? ' — ' + fmt(p.price * q) : ' — prix à confirmer'); });
+  const lines = Object.entries(cart).filter(([id]) => byId(id)).map(([id, q]) => { const p = byId(id); return '• ' + q + ' × ' + p.name + (p.price ? ' — ' + fmt(prixU(p, q) * q) + (estGros(p, q) ? ' (prix de gros)' : '') : ' — prix à confirmer'); });
   const text = [numero ? 'COMMANDE N° ' + numero + ' — DENOYERS' : 'NOUVELLE COMMANDE — DENOYERS', ...(mag ? ['Magasin : ' + mag.nom] : []), '', ...lines, '', 'Total matériaux : ' + fmt(cartTotal()) + ' (hors livraison)', '',
-    'Client : ' + v('oName'), 'Téléphone : ' + v('oPhone'), 'Livraison : ' + v('oZone') + ', ' + v('oQuartier') + (v('oRepere') ? ' — repère : ' + v('oRepere') : ''),
+    'Client : ' + v('oName') + (v('oType') === 'revendeur' ? ' (revendeur / boutique)' : ''), 'Téléphone : ' + v('oPhone'), 'Livraison : ' + v('oZone') + ', ' + v('oQuartier') + (v('oRepere') ? ' — repère : ' + v('oRepere') : ''),
     ...(ZONES_INT.some(z => z.name === v('oZone')) || v('oZone').startsWith('Autre ville') ? ['Zone : intérieur du pays — devis de transport demandé'] : []),
     'Date souhaitée : ' + v('oDate'), 'Paiement : ' + v('oPay')].join('\n');
   const r = $('#oReady'); r.hidden = false;
   r.innerHTML = readyBlock('orderRecap', text, numero ? 'Commande n° ' + numero + ' enregistrée. Envoyez-la sur WhatsApp pour la faire confirmer.' : 'Votre commande est prête à être envoyée', to);
   if (numero) { cart = {}; saveCart(); refreshCart(); }
+  r.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+/* ---------- Espace pro ---------- */
+const PRO_TYPES = {
+  revendeur: { titre: 'Ouvrir un compte revendeur', prod: 'Produits qui vous intéressent', label: 'Compte revendeur / commande en gros' },
+  depot_vente: { titre: 'Demander un dépôt-vente', prod: 'Produits que vous voulez avoir en dépôt', label: 'Dépôt-vente' },
+  fournisseur: { titre: 'Proposer vos produits à DENOYERS', prod: 'Produits que vous proposez (marque, prix, conditionnement)', label: 'Proposition de produits (fournisseur)' }
+};
+let proType = 'revendeur';
+function majPro() {
+  $$('[data-pro]').forEach(b => b.classList.toggle('on', b.dataset.pro === proType));
+  $('#proTitre').textContent = PRO_TYPES[proType].titre;
+  $('#prProdLbl').textContent = PRO_TYPES[proType].prod;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pro]'); if (!b) return;
+  proType = b.dataset.pro; majPro(); $('#prReady').hidden = true;
+});
+$('#proForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = id => $('#' + id).value.trim();
+  const miss = [['prEnt', 'le nom de la boutique ou entreprise'], ['prNom', 'votre nom'], ['prTel', 'votre téléphone'], ['prVille', 'la ville']].filter(([id]) => !v(id)).map(x => x[1]);
+  const err = $('#prErr');
+  if (miss.length) { err.hidden = false; err.textContent = 'Merci de renseigner : ' + miss.join(', ') + '.'; return; }
+  if (v('prTel').replace(/\D/g, '').length < 8) { err.hidden = false; err.textContent = 'Le numéro de téléphone semble incomplet.'; return; }
+  err.hidden = true;
+  let ok = false;
+  if (SB) {
+    const btn = $('#proForm button.btn-orange'); btn.disabled = true; btn.textContent = 'Envoi…';
+    try {
+      const { error } = await SB.rpc('envoyer_demande_pro', { p: { type: proType, entreprise: v('prEnt'), contact_nom: v('prNom'), telephone: v('prTel'),
+        email: v('prMail'), ville: v('prVille'), activite: v('prAct'), produits: v('prProd'), volume: v('prVol'), message: v('prMsg') } });
+      if (error) throw error; ok = true;
+    } catch (x) { console.warn('Demande pro non enregistrée', x); }
+    btn.disabled = false; btn.textContent = 'Envoyer ma demande';
+  }
+  const text = ['DEMANDE PRO — DENOYERS', 'Type : ' + PRO_TYPES[proType].label, '', 'Entreprise : ' + v('prEnt'), 'Contact : ' + v('prNom'), 'Téléphone : ' + v('prTel'),
+    ...(v('prMail') ? ['E-mail : ' + v('prMail')] : []), 'Ville : ' + v('prVille'), ...(v('prAct') ? ['Activité : ' + v('prAct')] : []),
+    ...(v('prProd') ? ['Produits : ' + v('prProd')] : []), ...(v('prVol') ? ['Volume : ' + v('prVol')] : []), ...(v('prMsg') ? ['', v('prMsg')] : [])].join('\n');
+  const r = $('#prReady'); r.hidden = false;
+  r.innerHTML = readyBlock('proRecap', text, ok ? 'Demande enregistrée ✓ Notre équipe vous recontacte rapidement. Vous pouvez aussi l\'envoyer sur WhatsApp pour aller plus vite.' : 'Votre demande est prête : envoyez-la sur WhatsApp');
+  if (ok) ['prEnt', 'prNom', 'prTel', 'prMail', 'prVille', 'prAct', 'prProd', 'prVol', 'prMsg'].forEach(id => $('#' + id).value = '');
   r.scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('#contactForm').addEventListener('submit', e => {
@@ -864,7 +943,7 @@ function chargerDonnees() {
       }
       if (!mq.error && mq.data) MARQUES = mq.data;
       if (!p.error && p.data.length) {
-        PRODUCTS = p.data.map(r => ({ id: r.id, cat: r.categorie, brand: r.marque || '', name: r.nom, desc: r.description || '', price: r.prix, unit: r.unite, min: 1, rank: r.rang, ill: ILL_CAT[r.categorie] || 'outil', tint: TINT_CAT[r.categorie] || '#E7E5E4' }));
+        PRODUCTS = p.data.map(r => ({ id: r.id, cat: r.categorie, brand: r.marque || '', name: r.nom, desc: r.description || '', price: r.prix, gros: r.prix_gros || null, grosMin: r.gros_min ? Number(r.gros_min) : null, unit: r.unite, min: 1, rank: r.rang, ill: ILL_CAT[r.categorie] || 'outil', tint: TINT_CAT[r.categorie] || '#E7E5E4' }));
         renderHome(); refreshCart();
         if ($('#p-catalogue').classList.contains('on')) renderCatalogue();
         if ($('#p-panier').classList.contains('on')) renderCart();
