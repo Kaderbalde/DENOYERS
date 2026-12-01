@@ -624,7 +624,65 @@ async function historiquePoints(tel) {
     ${mv.map(m => `<tr><td>${dt(m.created_at)}</td><td>${MOTIFS[m.motif] || m.motif}<br><span class="muted small">${esc(m.reference || '')}${m.magasin_id ? ' · ' + esc(nomMagasin(m.magasin_id)) : ''}</span></td><td class="num" style="font-weight:700;color:${m.delta < 0 ? 'var(--red)' : 'var(--green)'}">${m.delta > 0 ? '+' : ''}${m.delta}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucun mouvement.</td></tr>'}</table></div>`, async () => {}, 'Fermer');
 }
 
+/* Stock global (administrateur, « Tous les magasins ») */
+async function stockGlobal(v) {
+  const [stocks, mvts] = await Promise.all([
+    q(sb.from('stocks').select('*')),
+    q(sb.from('mouvements').select('*').order('created_at', { ascending: false }).limit(30))
+  ]);
+  const mags = S.magasins.filter(m => m.actif || stocks.some(s => s.magasin_id === m.id && Number(s.quantite)));
+  const cle = (m, p) => m + '|' + p;
+  const st = Object.fromEntries(stocks.map(s => [cle(s.magasin_id, s.produit_id), s]));
+  const f = S.stockFiltre || { rayon: '', marque: '', etat: '' };
+  const marques = [...new Set(S.produits.map(p => p.marque).filter(Boolean))].sort();
+  const lignes = S.produits.filter(p => p.actif).map(p => {
+    const parMag = mags.map(m => { const s = st[cle(m.id, p.id)] || { quantite: 0, seuil_alerte: 10 }; return { m, q: Number(s.quantite), seuil: Number(s.seuil_alerte), bas: Number(s.quantite) <= Number(s.seuil_alerte) }; });
+    const total = parMag.reduce((t, x) => t + x.q, 0);
+    return { p, parMag, total, valeur: total * (p.prix || 0), nbBas: parMag.filter(x => x.bas).length };
+  }).filter(l => (!f.rayon || l.p.categorie === f.rayon) && (!f.marque || l.p.marque === f.marque)
+    && (!f.etat || (f.etat === 'alerte' ? l.nbBas > 0 : f.etat === 'rupture' ? l.total <= 0 : true)));
+  const valeur = lignes.reduce((t, l) => t + l.valeur, 0);
+  const sansPrix = lignes.filter(l => l.total > 0 && !l.p.prix).length;
+  const ruptures = lignes.filter(l => l.total <= 0).length;
+  const alertes = lignes.reduce((t, l) => t + l.nbBas, 0);
+  const TYPES = { entree: 'Entrée', sortie: 'Sortie', ajustement: 'Ajustement', vente: 'Vente', livraison: 'Livraison', retour: 'Retour' };
+  S._stockExport = { mags, lignes };
+  v.innerHTML = `<div class="head"><h1>Stock global · tous les magasins</h1><button class="btn btn-l btn-s" data-export-stock>⬇ Exporter le stock (Excel/CSV)</button></div>
+    <div class="kpis">
+      <div class="card kpi big"><small>Valeur totale du stock</small><b>${gnf(valeur)}</b><span class="muted small">au prix de vente affiché${sansPrix ? ` · ${sansPrix} produit(s) sans prix non comptés` : ''}</span></div>
+      <div class="card kpi"><small>Produits suivis</small><b>${lignes.length}</b><span class="muted small">dans ${mags.length} magasin(s)</span></div>
+      <div class="card kpi ${ruptures ? 'alert' : ''}"><small>En rupture partout</small><b>${ruptures}</b><span class="muted small">stock total à zéro</span></div>
+      <div class="card kpi ${alertes ? 'alert' : ''}"><small>Alertes magasin</small><b>${alertes}</b><span class="muted small">produit × magasin sous le seuil</span></div>
+    </div>
+    <form class="row" id="stockFiltres" style="margin-bottom:12px">
+      <div class="field"><label for="sfRayon">Rayon</label><select id="sfRayon"><option value="">Tous</option>${Object.entries(CATS).map(([k, t]) => `<option value="${k}" ${f.rayon === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label for="sfMarque">Marque</label><select id="sfMarque"><option value="">Toutes</option>${marques.map(m => `<option ${f.marque === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
+      <div class="field"><label for="sfEtat">État</label><select id="sfEtat"><option value="">Tous les produits</option><option value="alerte" ${f.etat === 'alerte' ? 'selected' : ''}>Sous le seuil dans au moins un magasin</option><option value="rupture" ${f.etat === 'rupture' ? 'selected' : ''}>En rupture partout</option></select></div>
+    </form>
+    <div class="card panel" style="margin-bottom:16px"><div class="tw"><table>
+      <tr><th>Produit</th>${mags.map(m => `<th class="num">${esc(m.nom)}</th>`).join('')}<th class="num">Total</th><th class="num">Valeur</th></tr>
+      ${lignes.map(l => `<tr><td><b>${esc(l.p.nom)}</b><br><span class="muted small">${esc(CATS[l.p.categorie] || l.p.categorie)}${l.p.marque ? ' · ' + esc(l.p.marque) : ''}</span></td>
+        ${l.parMag.map(x => `<td class="num" ${x.bas ? 'style="color:var(--red);font-weight:700"' : ''} title="Seuil d'alerte : ${qte(x.seuil)}">${qte(x.q)}${x.bas ? ' ⚠' : ''}</td>`).join('')}
+        <td class="num"><b>${qte(l.total)}</b> <span class="muted small">${esc(l.p.unite)}</span></td><td class="num">${l.p.prix ? gnf(l.valeur) : '<span class="muted small">sans prix</span>'}</td></tr>`).join('') || `<tr><td colspan="${mags.length + 3}" class="muted">Aucun produit ne correspond aux filtres.</td></tr>`}
+      ${lignes.length ? `<tr><td><b>Total</b></td>${mags.map(m => `<td class="num"><b>${gnf(lignes.reduce((t, l) => t + (l.parMag.find(x => x.m.id === m.id).q * (l.p.prix || 0)), 0))}</b></td>`).join('')}<td></td><td class="num"><b>${gnf(valeur)}</b></td></tr>` : ''}
+    </table></div><p class="muted small" style="margin:0">⚠ = sous le seuil d'alerte du magasin. La ligne Total donne la valeur du stock de chaque magasin. Pour faire une réception ou une correction, choisissez un magasin en haut de l'écran.</p></div>
+    <div class="card panel"><h2>Derniers mouvements (tous magasins)</h2>${mvts.length ? `<div class="tw"><table><tr><th>Date</th><th>Magasin</th><th>Type</th><th>Produit</th><th class="num">Quantité</th><th>Par</th></tr>${mvts.map(m => `<tr><td>${dt(m.created_at)}</td><td>${esc(nomMagasin(m.magasin_id))}</td><td>${TYPES[m.type] || m.type}</td><td>${esc(nomProduit(m.produit_id))}</td><td class="num" style="color:${m.quantite < 0 ? 'var(--red)' : 'var(--green)'};font-weight:700">${m.quantite > 0 ? '+' : ''}${qte(m.quantite)}</td><td>${esc(nomVendeur(m.auteur_id))}</td></tr>`).join('')}</table></div>` : '<p class="muted">Aucun mouvement pour l\'instant.</p>'}</div>`;
+  $('#stockFiltres').onchange = () => { S.stockFiltre = { rayon: $('#sfRayon').value, marque: $('#sfMarque').value, etat: $('#sfEtat').value }; afficher(); };
+}
+function exporterStock() {
+  const { mags, lignes } = S._stockExport || { mags: [], lignes: [] };
+  const L = [['Produit', 'Rayon', 'Marque', 'Unité', ...mags.map(m => m.nom), 'Total', 'Prix unitaire', 'Valeur']];
+  lignes.forEach(l => L.push([l.p.nom, CATS[l.p.categorie] || l.p.categorie, l.p.marque || '', l.p.unite, ...l.parMag.map(x => x.q), l.total, l.p.prix || '', l.valeur]));
+  const csv = '﻿' + L.map(r => r.map(c => { const s = String(c ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `stock-denoyers-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast(`${lignes.length} produit(s) exporté(s)`);
+}
+
 VUES.stock = async v => {
+  if (!S.mag && estAdmin()) return stockGlobal(v);
   if (exigeMagasin(v, 'voir et gérer son stock')) return;
   const [stocks, mvts] = await Promise.all([
     q(sb.from('stocks').select('*').eq('magasin_id', S.mag)),
@@ -675,9 +733,10 @@ VUES.produits = async v => {
 
 /* Tableau de bord, clients et fidélité */
 document.addEventListener('click', async e => {
-  const d = e.target.closest('[data-periode],[data-export],[data-histo],[data-ajust],[data-regles],[data-edit-marque]'); if (!d) return;
+  const d = e.target.closest('[data-periode],[data-export],[data-histo],[data-ajust],[data-regles],[data-edit-marque],[data-export-stock]'); if (!d) return;
   const x = d.dataset;
   if (x.periode) { S.periode = x.periode; afficher(); return; }
+  if ('exportStock' in x) { exporterStock(); return; }
   if (x.editMarque !== undefined) {
     const m = S.marques.find(y => y.nom === x.editMarque) || { actif: true };
     dialogue(m.nom ? 'Modifier la marque' : 'Nouvelle marque / usine', `
