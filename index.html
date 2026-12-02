@@ -526,7 +526,8 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
       </div>
       <div class="field"><label for="oRepere">Repère du chantier</label><input id="oRepere" placeholder="Ex. : derrière la mosquée, portail bleu"></div>
       <div class="fields">
-        <div class="field"><label for="oDate">Livraison souhaitée</label><select id="oDate"><option>Dès que possible</option><option>Demain matin</option><option>Demain après-midi</option><option>Autre date (à préciser)</option></select></div>
+        <div class="field"><label for="oDate">Livraison souhaitée</label><select id="oDate"><option>Dès que possible</option><option>Demain matin</option><option>Demain après-midi</option><option value="date">Choisir une date ultérieure…</option></select></div>
+        <div class="field" id="oDateBox" hidden><label for="oDateJour">Date de livraison</label><input type="date" id="oDateJour"><select id="oDateHeure" aria-label="Moment de la journée"><option>Matin</option><option>Après-midi</option><option>Peu importe</option></select></div>
         <div class="field"><label for="oPay">Paiement à la livraison</label><select id="oPay"><option>Espèces</option><option>Orange Money</option><option>MTN Mobile Money</option><option>Virement</option></select></div>
       </div>
       <div class="field"><label for="oType">Vous êtes</label><select id="oType"><option value="particulier">Particulier ou chantier</option><option value="revendeur">Revendeur / boutique (achat pour revendre)</option></select></div>
@@ -826,6 +827,7 @@ $('#orderForm').addEventListener('submit', async e => {
   e.preventDefault();
   const v = id => $('#' + id).value.trim();
   const miss = [['oName', 'votre nom'], ['oPhone', 'votre téléphone'], ['oZone', 'la commune ou ville'], ['oQuartier', 'le quartier']].filter(([id]) => !v(id)).map(x => x[1]);
+  if ($('#oDate').value === 'date' && !$('#oDateJour').value) miss.push('la date de livraison');
   const err = $('#oErr');
   if (miss.length) { err.hidden = false; err.textContent = 'Merci de renseigner : ' + miss.join(', ') + '.'; $('#oReady').hidden = true; return; }
   err.hidden = true;
@@ -837,7 +839,7 @@ $('#orderForm').addEventListener('submit', async e => {
     try {
       const { data, error } = await SB.rpc('passer_commande', { p: {
         client_nom: v('oName'), client_tel: v('oPhone'), zone: v('oZone'), quartier: v('oQuartier'), repere: v('oRepere'),
-        date_souhaitee: v('oDate'), paiement: v('oPay'), magasin_id: v('oMag') || null, type_client: v('oType'),
+        date_souhaitee: dateLivraison(), paiement: v('oPay'), magasin_id: v('oMag') || null, type_client: v('oType'),
         lignes: Object.entries(cart).filter(([id]) => byId(id)).map(([id, q]) => ({ produit_id: id, quantite: q })) } });
       if (error) throw error; numero = data;
     } catch (x) { console.warn('Commande non enregistrée en base', x); }
@@ -847,12 +849,22 @@ $('#orderForm').addEventListener('submit', async e => {
   const text = [numero ? 'COMMANDE N° ' + numero + ' — DENOYERS' : 'NOUVELLE COMMANDE — DENOYERS', ...(mag ? ['Magasin : ' + mag.nom] : []), '', ...lines, '', 'Total matériaux : ' + fmt(cartTotal()) + ' (hors livraison)', '',
     'Client : ' + v('oName') + (v('oType') === 'revendeur' ? ' (revendeur / boutique)' : ''), 'Téléphone : ' + v('oPhone'), 'Livraison : ' + v('oZone') + ', ' + v('oQuartier') + (v('oRepere') ? ' — repère : ' + v('oRepere') : ''),
     ...(ZONES_INT.some(z => z.name === v('oZone')) || v('oZone').startsWith('Autre ville') ? ['Zone : intérieur du pays — devis de transport demandé'] : []),
-    'Date souhaitée : ' + v('oDate'), 'Paiement : ' + v('oPay')].join('\n');
+    'Date souhaitée : ' + dateLivraison(), 'Paiement : ' + v('oPay')].join('\n');
   const r = $('#oReady'); r.hidden = false;
   r.innerHTML = readyBlock('orderRecap', text, numero ? 'Commande n° ' + numero + ' enregistrée. Envoyez-la sur WhatsApp pour la faire confirmer.' : 'Votre commande est prête à être envoyée', to);
   if (numero) { cart = {}; saveCart(); refreshCart(); }
   r.scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
+/* ---------- Date de livraison ---------- */
+const jourISO = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+$('#oDateJour').min = jourISO(Date.now() + 86400000);
+$('#oDateJour').max = jourISO(Date.now() + 90 * 86400000);
+$('#oDate').addEventListener('change', () => { const on = $('#oDate').value === 'date'; $('#oDateBox').hidden = !on; if (on) $('#oDateJour').focus(); });
+const dateLivraison = () => {
+  if ($('#oDate').value !== 'date') return $('#oDate').value;
+  const j = $('#oDateJour').value; if (!j) return '';
+  return new Date(j + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' (' + $('#oDateHeure').value.toLowerCase() + ')';
+};
 /* ---------- Espace pro ---------- */
 const PRO_TYPES = {
   revendeur: { titre: 'Ouvrir un compte revendeur', prod: 'Produits qui vous intéressent', label: 'Compte revendeur / commande en gros' },
