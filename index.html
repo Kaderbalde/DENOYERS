@@ -975,7 +975,7 @@ function chargerDonnees() {
       ]);
       if (!f.error && f.data && f.data.fidelite_active) {
         const r = f.data, remise = r.remise_type === 'pourcent' ? r.remise_valeur + ' %' : fmt(r.remise_valeur);
-        $('#oFid').innerHTML = `⭐ <b>Programme fidélité :</b> votre numéro de téléphone vous fait gagner 1 point par tranche de ${fmt(r.tranche_gnf)} achetée (points crédités à la livraison). Dès ${r.seuil_points} points : ${remise} de remise en magasin.`;
+        $('#oFid').innerHTML = `⭐ <b>Programme fidélité :</b> votre numéro de téléphone vous fait gagner 1 point par tranche de ${fmt(r.tranche_gnf).replace(' GNF', '')} achetée (points crédités à la livraison). Dès ${r.seuil_points} points : ${remise} de remise en magasin.${r.gros_achat_actif ? ` Et ${r.gros_achat_pct} % de remise automatique dès ${fmt(r.gros_achat_seuil)} d'achat.` : ''}`;
         $('#oFid').hidden = false;
       }
       if (!mq.error && mq.data) MARQUES = mq.data;
