@@ -975,7 +975,7 @@ function chargerDonnees() {
       ]);
       if (!f.error && f.data && f.data.gros_achat_actif) {
         const r = f.data;
-        $('#oFid').innerHTML = `🏷️ <b>Remise gros achat :</b> ${r.gros_achat_pct} % de remise automatique si le montant total de l'achat dépasse ${fmt(r.gros_achat_seuil)} (appliquée à la facturation).`;
+        $('#oFid').innerHTML = `🏷️ <b>Remise gros achat :</b> une remise est accordée sur les gros montants (appliquée à la facturation).`;
         $('#oFid').hidden = false;
       }
       if (!mq.error && mq.data) MARQUES = mq.data;
