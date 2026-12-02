@@ -620,13 +620,37 @@ const ZONES = [
 ];
 // Livraison à l'intérieur du pays (fee : tarif ou « Sur devis » ; delay : délai indicatif)
 const ZONES_INT = [
-  { name: 'Kindia', fee: 'Sur devis', delay: '[délai]' },
-  { name: 'Boké / Kamsar', fee: 'Sur devis', delay: '[délai]' },
-  { name: 'Mamou', fee: 'Sur devis', delay: '[délai]' },
-  { name: 'Labé', fee: 'Sur devis', delay: '[délai]' },
-  { name: 'Faranah', fee: 'Sur devis', delay: '[délai]' },
-  { name: 'Kankan', fee: 'Sur devis', delay: '[délai]' },
-  { name: "N'Zérékoré", fee: 'Sur devis', delay: '[délai]' }
+  { name: 'Boké / Kamsar', region: 'Région de Boké', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Boffa', region: 'Région de Boké', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Fria', region: 'Région de Boké', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Gaoual', region: 'Région de Boké', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Koundara', region: 'Région de Boké', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Kindia', region: 'Région de Kindia', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Forécariah', region: 'Région de Kindia', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Télimélé', region: 'Région de Kindia', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Mamou', region: 'Région de Mamou', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Dalaba', region: 'Région de Mamou', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Pita', region: 'Région de Mamou', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Labé', region: 'Région de Labé', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Koubia', region: 'Région de Labé', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Lélouma', region: 'Région de Labé', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Mali', region: 'Région de Labé', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Tougué', region: 'Région de Labé', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Faranah', region: 'Région de Faranah', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Dabola', region: 'Région de Faranah', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Dinguiraye', region: 'Région de Faranah', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Kissidougou', region: 'Région de Faranah', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Kankan', region: 'Région de Kankan', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Kérouané', region: 'Région de Kankan', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Kouroussa', region: 'Région de Kankan', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Mandiana', region: 'Région de Kankan', fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Siguiri', region: 'Région de Kankan', fee: 'Sur devis', delay: '[délai]' },
+  { name: "N'Zérékoré", region: "Région de N'Zérékoré", fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Beyla', region: "Région de N'Zérékoré", fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Guéckédou', region: "Région de N'Zérékoré", fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Lola', region: "Région de N'Zérékoré", fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Macenta', region: "Région de N'Zérékoré", fee: 'Sur devis', delay: '[délai]' },
+  { name: 'Yomou', region: "Région de N'Zérékoré", fee: 'Sur devis', delay: '[délai]' }
 ];
 
 /* ========================================================= */
@@ -744,10 +768,11 @@ function renderPacks() {
 }
 function renderZones() {
   $('#zones').innerHTML = ZONES.map(z => `<tr><td>${esc(z.name)}</td><td>${esc(z.fee)}</td></tr>`).join('');
-  $('#zonesInt').innerHTML = '<tr><th>Destination</th><th>Délai</th><th>Frais</th></tr>' + ZONES_INT.map(z => `<tr><td>${esc(z.name)}</td><td>${esc(z.delay)}</td><td>${esc(z.fee)}</td></tr>`).join('');
+  $('#zonesInt').innerHTML = '<tr><th>Préfecture</th><th>Délai</th><th>Frais</th></tr>' + [...new Set(ZONES_INT.map(z => z.region))].map(r => `<tr><th colspan="3" style="padding-top:16px;color:var(--ink)">${esc(r)}</th></tr>` + ZONES_INT.filter(z => z.region === r).map(z => `<tr><td>${esc(z.name)}</td><td>${esc(z.delay)}</td><td>${esc(z.fee)}</td></tr>`).join('')).join('');
   $('#oZone').innerHTML = '<option value="">Choisir…</option>'
     + '<optgroup label="Conakry et périphérie">' + ZONES.map(z => `<option>${esc(z.name)}</option>`).join('') + '</optgroup>'
-    + '<optgroup label="Intérieur du pays">' + ZONES_INT.map(z => `<option>${esc(z.name)}</option>`).join('') + '<option>Autre ville (préciser dans le repère)</option></optgroup>';
+    + [...new Set(ZONES_INT.map(z => z.region))].map(r => `<optgroup label="${esc(r)}">` + ZONES_INT.filter(z => z.region === r).map(z => `<option>${esc(z.name)}</option>`).join('') + '</optgroup>').join('')
+    + '<optgroup label="Autre"><option>Autre ville (préciser dans le repère)</option></optgroup>';
 }
 function renderCart() {
   const ids = Object.keys(cart).filter(byId);
