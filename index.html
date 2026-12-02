@@ -323,11 +323,12 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
     <div class="hero-main">
       <div class="hero-txt">
         <span class="tag">PRIX DU JOUR</span>
-        <h1 id="heroNom">Ciment SOL 42.5R</h1>
+        <h1 id="heroNom">Ciment SOL 32.5R</h1>
         <p>Livré sur votre chantier, payé à la livraison.</p>
-        <span class="price-big" id="heroPrix">95 000 GNF <small>/ sac</small></span>
+        <span class="price-big" id="heroPrix">90 000 GNF <small>/ sac</small></span>
+        <span class="small" id="heroAutre" style="color:#E7E5E4" hidden></span>
         <div style="display:flex;flex-wrap:wrap;gap:12px">
-          <button class="btn btn-orange" data-add="cim-portland">Ajouter au panier</button>
+          <button class="btn btn-orange" data-add="cim-sol-325" id="heroAdd">Ajouter au panier</button>
           <a class="btn btn-ghost" href="#ciment">Voir tous les ciments</a>
         </div>
       </div>
@@ -596,7 +597,7 @@ const CATS = [
 // price: null = « Prix sur demande »
 let PRODUCTS = [
   { id: 'cim-portland', cat: 'ciment', brand: 'SOL', name: 'Ciment SOL 42.5R', desc: 'CPJ-CEM II/A 42.5R. Haute résistance : béton armé, dalles, poteaux, poutres.', price: 95000, unit: 'sac', min: 1, rank: 1, ill: 'ciment', tint: '#E7E5E4' },
-  { id: 'cim-sol-325', cat: 'ciment', brand: 'SOL', name: 'Ciment SOL 32.5R', desc: 'CPJ-CEM II/B 32.5R. Maçonnerie, parpaings, enduits, chapes.', price: null, unit: 'sac', min: 1, rank: 4, ill: 'ciment', tint: '#F5F5F4' },
+  { id: 'cim-sol-325', cat: 'ciment', brand: 'SOL', name: 'Ciment SOL 32.5R', desc: 'CPJ-CEM II/B 32.5R. Maçonnerie, parpaings, enduits, chapes.', price: 90000, unit: 'sac', min: 1, rank: 4, ill: 'ciment', tint: '#F5F5F4' },
   { id: 'cim-rapide', cat: 'ciment', brand: 'SOL', name: 'Ciment SOL CPA 42.5', desc: 'Ciment Portland pur (CPA 42.5) : bétons à forte résistance, ouvrages exigeants.', price: 110000, unit: 'sac', min: 1, rank: 4, ill: 'ciment', tint: '#F5F5F4' },
   { id: 'fer-12', cat: 'fer', name: 'Fer à béton Ø 12 mm', desc: 'Haute adhérence : poteaux, poutres, semelles.', price: 85000, unit: 'barre', min: 1, rank: 2, ill: 'fer', tint: '#D6D3D1' },
   { id: 'fer-08', cat: 'fer', name: 'Fer à béton Ø 8 mm', desc: 'Cadres, étriers et chaînages.', price: 48000, unit: 'barre', min: 1, rank: 3, ill: 'fer', tint: '#E7E5E4' },
@@ -719,9 +720,12 @@ function card(p) {
     ${p.brand ? `<div class="brandrow"><span class="brand">${esc(p.brand)}</span>${usineDe(p.brand) ? `<span class="usine">Usine de ${esc(usineDe(p.brand))}</span>` : ''}</div>` : ''}<h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>${priceHtml}${grosHtml}${action}</article>`;
 }
 function renderHero() {
-  const p = PRODUCTS.find(x => x.id === 'cim-portland'); if (!p) return;
+  const p = PRODUCTS.find(x => x.id === 'cim-sol-325'); if (!p) return;
   $('#heroNom').textContent = p.name;
   $('#heroPrix').innerHTML = p.price ? `${fmt(p.price)} <small>/ ${esc(p.unit)}</small>` : 'Prix sur demande';
+  const a = PRODUCTS.find(x => x.id === 'cim-portland');
+  $('#heroAutre').hidden = !(a && a.price);
+  if (a && a.price) $('#heroAutre').textContent = `${a.name} : ${fmt(a.price)} / ${a.unit}`;
 }
 function renderHome() {
   renderHero();
