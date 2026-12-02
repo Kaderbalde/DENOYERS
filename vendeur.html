@@ -312,7 +312,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['clients', 'Clients & fidélité'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['clients', 'Clients'],
   ['pro', 'Demandes pro', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -400,7 +400,7 @@ VUES.tableau = async v => {
       <div class="card kpi"><small>Commandes livrées</small><b>${cm.nb_livrees}</b><span class="muted small">${cm.nb_recues} reçue${cm.nb_recues > 1 ? 's' : ''} · ${cm.nb_annulees} annulée${cm.nb_annulees > 1 ? 's' : ''} (${pct(cm.nb_annulees, cm.nb_recues)} %)</span></div>
       ${!estAdmin() ? `<div class="card kpi"><small>Mes ventes</small><b>${gnf(moi ? moi.total : 0)}</b><span class="muted small">${moi ? moi.nb_tickets : 0} ticket(s) · ${moi ? moi.nb_commandes : 0} commande(s) livrée(s)</span></div>` : ''}
       <div class="card kpi"><small>Commandes à traiter</small><b>${nouv.length}</b><span class="muted small">${cmds.length - nouv.length} confirmée(s) à livrer</span></div>
-      <div class="card kpi"><small>Remises fidélité</small><b>${fi.remises_utilisees}</b><span class="muted small">${gnf(fi.montant_remises)} · ${qte(fi.points_gagnes)} points distribués</span></div>
+      <div class="card kpi"><small>Remises gros achat</small><b>${fi.remises_utilisees}</b><span class="muted small">${gnf(fi.montant_remises)} accordés</span></div>
       <div class="card kpi"><small>Valeur du stock</small><b>${gnf(st.stock.valeur)}</b><span class="muted small">au prix de vente affiché</span></div>
       <div class="card kpi ${alertes.length ? 'alert' : ''}"><small>Produits sous le seuil d'alerte</small><b>${alertes.length}</b><span class="muted small">à réapprovisionner</span></div>
     </div>
@@ -579,7 +579,7 @@ async function chercherClient() {
   rendreTicket();
 }
 
-const remiseGros = st => { const P = S.params; return P && P.gros_achat_actif && st >= Number(P.gros_achat_seuil) ? Math.round(st * Number(P.gros_achat_pct) / 100) : 0; };
+const remiseGros = st => { const P = S.params; return P && P.gros_achat_actif && st > Number(P.gros_achat_seuil) ? Math.round(st * Number(P.gros_achat_pct) / 100) : 0; };
 function rendreFidelite(st) {
   const box = $('#fidBox'); if (!box) return 0;
   const tel = normTel(($('#vTel') || {}).value);
@@ -627,23 +627,23 @@ function recu(r, lignes, tel, nom, pay) {
 /* ---------------- Clients et fidélité ---------------- */
 VUES.clients = async v => {
   const rech = (S.rechClient || '').trim();
-  let req = sb.from('clients').select('*').order('points', { ascending: false }).limit(200);
+  let req = sb.from('clients').select('*').order('total_achats', { ascending: false }).limit(200);
   if (rech) { const d = rech.replace(/\D/g, ''); req = d.length >= 3 ? req.ilike('telephone', '%' + d + '%') : req.ilike('nom', '%' + rech.replace(/[%,()]/g, '') + '%'); }
   const clients = await q(req);
   const P = S.params || {};
   const seuil = P.seuil_points || 0;
-  const regles = P.fidelite_active ? `1 point par tranche de <b>${gnf(P.tranche_gnf).replace(' GNF', '')}</b> dépensée · dès <b>${P.seuil_points} points</b> : remise de <b>${libRemise()}</b> (les points utilisés sont déduits)` : '<b>Programme désactivé</b> : aucun point n\'est distribué.';
-  v.innerHTML = `<div class="head"><h1>Clients & fidélité</h1></div>
+  const regles = '';
+  v.innerHTML = `<div class="head"><h1>Clients</h1></div>
     <div class="card panel" style="margin-bottom:16px;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
-      <div><h2 style="margin:0 0 4px">⭐ Programme fidélité</h2><div>${regles}</div>
-        <div style="margin-top:6px">${P.gros_achat_actif ? `🏷️ <b>Gros achat</b> : tout ticket de <b>${gnf(P.gros_achat_seuil)}</b> ou plus reçoit automatiquement <b>${P.gros_achat_pct} %</b> de remise (sans carte).` : '🏷️ Remise gros achat désactivée.'}</div></div>
+      <div><h2 style="margin:0 0 4px">🏷️ Remise clients</h2>
+        <div>${P.gros_achat_actif ? `Si le montant total d'un achat dépasse <b>${gnf(P.gros_achat_seuil)}</b>, il reçoit automatiquement <b>${P.gros_achat_pct} %</b> de remise (sans carte, pour tous les clients).` : 'La remise automatique sur les gros achats est désactivée.'}</div></div>
       ${estAdmin() ? '<button class="btn btn-o btn-s" data-regles>Modifier les règles</button>' : ''}
     </div>
     <form id="rechForm" class="row" style="margin-bottom:12px" role="search"><div class="field" style="grid-column:span 2"><label for="rechC">Rechercher un client (nom ou téléphone)</label><input id="rechC" value="${esc(rech)}" placeholder="ex. 620 11 12 22 ou Moussa"></div><div class="field" style="justify-content:flex-end"><button class="btn btn-l">Rechercher</button></div></form>
-    <div class="card panel"><div class="tw"><table><tr><th>Client</th><th class="num">Points</th><th class="num">Achats</th><th class="num">Total acheté</th><th>Dernier achat</th><th></th></tr>
-    ${clients.map(c => `<tr><td><b>${esc(c.nom || 'Sans nom')}</b><br><span class="muted small">${esc(telLisible(c.telephone))}</span></td><td class="num"><b>${qte(c.points)}</b>${P.fidelite_active && c.points >= seuil ? '<br><span class="badge b-ok">Remise disponible</span>' : ''}</td><td class="num">${c.nb_achats}</td><td class="num">${gnf(c.total_achats)}</td><td>${c.dernier_achat ? dt(c.dernier_achat) : '—'}</td><td class="num"><button class="btn btn-l btn-s" data-histo="${esc(c.telephone)}">Historique</button>${estAdmin() ? ` <button class="btn btn-l btn-s" data-ajust="${esc(c.telephone)}">Ajuster</button>` : ''} <a class="btn btn-g btn-s" target="_blank" rel="noopener" href="https://wa.me/${esc(c.telephone)}">WhatsApp</a></td></tr>`).join('') || `<tr><td colspan="6" class="muted">${rech ? 'Aucun client trouvé.' : 'Aucun client pour l\'instant. Les fiches se créent automatiquement quand vous saisissez le téléphone du client lors d\'une vente.'}</td></tr>`}
+    <div class="card panel"><div class="tw"><table><tr><th>Client</th><th class="num">Achats</th><th class="num">Total acheté</th><th>Dernier achat</th><th></th></tr>
+    ${clients.map(c => `<tr><td><b>${esc(c.nom || 'Sans nom')}</b><br><span class="muted small">${esc(telLisible(c.telephone))}</span></td><td class="num">${c.nb_achats}</td><td class="num">${gnf(c.total_achats)}</td><td>${c.dernier_achat ? dt(c.dernier_achat) : '—'}</td><td class="num"><a class="btn btn-g btn-s" target="_blank" rel="noopener" href="https://wa.me/${esc(c.telephone)}">WhatsApp</a></td></tr>`).join('') || `<tr><td colspan="5" class="muted">${rech ? 'Aucun client trouvé.' : 'Aucun client pour l\'instant. Les fiches se créent automatiquement quand vous saisissez le téléphone du client lors d\'une vente.'}</td></tr>`}
     </table></div></div>
-    <p class="muted small">Les 200 clients ayant le plus de points sont affichés. Utilisez la recherche pour retrouver un client précis.</p>`;
+    <p class="muted small">Les 200 clients ayant le plus acheté sont affichés. Utilisez la recherche pour retrouver un client précis.</p>`;
   $('#rechForm').onsubmit = e => { e.preventDefault(); S.rechClient = $('#rechC').value; afficher(); };
 };
 
@@ -805,29 +805,20 @@ document.addEventListener('click', async e => {
     return;
   }
   if ('regles' in x) {
-    const P = S.params || { fidelite_active: true, tranche_gnf: 10000, seuil_points: 100, remise_type: 'pourcent', remise_valeur: 5, gros_achat_actif: true, gros_achat_seuil: 10000000, gros_achat_pct: 1 };
-    dialogue('Règles du programme fidélité', `
-      <label class="chk"><input type="checkbox" id="fAct" ${P.fidelite_active ? 'checked' : ''}> Programme actif (les clients gagnent des points)</label>
-      <div class="field"><label for="fTranche">1 point gagné pour chaque tranche de</label><input id="fTranche" type="number" min="1" step="1" value="${P.tranche_gnf}"></div>
-      <div class="field"><label for="fSeuil">Points nécessaires pour obtenir une remise</label><input id="fSeuil" type="number" min="1" step="1" value="${P.seuil_points}"></div>
-      <div class="row"><div class="field"><label for="fType">Type de remise</label><select id="fType"><option value="pourcent" ${P.remise_type === 'pourcent' ? 'selected' : ''}>Pourcentage du ticket</option><option value="montant" ${P.remise_type === 'montant' ? 'selected' : ''}>Montant fixe (GNF)</option></select></div>
-      <div class="field"><label for="fVal">Valeur de la remise</label><input id="fVal" type="number" min="0" step="1" value="${P.remise_valeur}"></div></div>
-      <hr style="border:0;border-top:1px solid var(--line);width:100%">
+    const P = S.params || { gros_achat_actif: true, gros_achat_seuil: 10000000, gros_achat_pct: 1 };
+    dialogue('Remise automatique sur les gros achats', `
       <label class="chk"><input type="checkbox" id="fGA" ${P.gros_achat_actif !== false ? 'checked' : ''}> Remise automatique sur les gros achats</label>
-      <div class="row"><div class="field"><label for="fGASeuil">Pour tout achat d'au moins (GNF)</label><input id="fGASeuil" type="number" min="1" step="1" value="${P.gros_achat_seuil ?? 10000000}"></div>
+      <div class="row"><div class="field"><label for="fGASeuil">Montant total à dépasser (GNF)</label><input id="fGASeuil" type="number" min="1" step="1" value="${P.gros_achat_seuil ?? 10000000}"></div>
       <div class="field"><label for="fGAPct">Remise (%)</label><input id="fGAPct" type="number" min="0" max="50" step="0.5" value="${P.gros_achat_pct ?? 1}"></div></div>
       <p class="muted small" style="margin:0" id="fEx"></p>`, async () => {
-      const r = { fidelite_active: $('#fAct').checked, tranche_gnf: parseInt(val('fTranche'), 10), seuil_points: parseInt(val('fSeuil'), 10), remise_type: val('fType'), remise_valeur: parseInt(val('fVal'), 10), gros_achat_actif: $('#fGA').checked, gros_achat_seuil: parseInt(val('fGASeuil'), 10), gros_achat_pct: Number(val('fGAPct')), updated_at: new Date().toISOString() };
+      const r = { gros_achat_actif: $('#fGA').checked, gros_achat_seuil: parseInt(val('fGASeuil'), 10), gros_achat_pct: Number(val('fGAPct')), updated_at: new Date().toISOString() };
       if (!(r.gros_achat_seuil > 0) || !(r.gros_achat_pct >= 0 && r.gros_achat_pct <= 50)) throw new Error('Remise gros achat : valeurs invalides (pourcentage de 0 à 50)');
-      if (!(r.tranche_gnf > 0) || !(r.seuil_points > 0) || !(r.remise_valeur >= 0)) throw new Error('Valeurs invalides');
-      if (r.remise_type === 'pourcent' && r.remise_valeur > 50) throw new Error('Une remise de plus de 50 % n\'est pas autorisée');
       await q(sb.from('parametres').update(r).eq('id', 1));
       S.params = await q(sb.from('parametres').select('*').maybeSingle());
       toast('Règles enregistrées'); afficher();
     });
-    const ex = () => { const t = Number(val('fTranche')) || 0, se = Number(val('fSeuil')) || 0, rv = Number(val('fVal')) || 0;
-      $('#fEx').textContent = t && se ? `Exemple : un client doit dépenser ${gnf(t * se)} pour obtenir une remise de ${val('fType') === 'pourcent' ? rv + ' %' : gnf(rv)}.` : ''; };
-    ['fTranche', 'fSeuil', 'fVal', 'fType'].forEach(id => $('#' + id).addEventListener('input', ex)); ex();
+    const ex = () => { const se = Number(val('fGASeuil')) || 0, pc = Number(val('fGAPct')) || 0; $('#fEx').textContent = se ? `Exemple : un achat de ${gnf(se + 1000000)} reçoit ${gnf(Math.round((se + 1000000) * pc / 100))} de remise ; un achat de ${gnf(se)} ou moins : aucune.` : ''; };
+    ['fGASeuil', 'fGAPct'].forEach(id => $('#' + id).addEventListener('input', ex)); ex();
   }
 });
 
