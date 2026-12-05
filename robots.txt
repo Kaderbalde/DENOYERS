@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /vendeur.html
+
+Sitemap: https://denoyers.vercel.app/sitemap.xml
