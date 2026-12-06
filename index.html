@@ -283,6 +283,27 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
   .bottom-nav a.wa{color:var(--green);font-weight:700}
   .bottom-nav .count{position:absolute;top:2px;left:calc(50% + 6px);background:var(--orange);color:var(--ink);font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
 }
+
+/* Assistant */
+.bot-fab{position:fixed;right:16px;bottom:20px;z-index:55;display:flex;align-items:center;gap:8px;background:var(--ink);color:#fff;border:0;border-radius:999px;padding:12px 16px;font:700 14px/1 Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.bot-fab i{width:10px;height:10px;border-radius:50%;background:var(--orange);display:block}
+.bot{position:fixed;right:16px;bottom:20px;z-index:56;width:min(380px,calc(100vw - 32px));height:min(560px,calc(100vh - 40px));background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.3);display:none;flex-direction:column;overflow:hidden}
+.bot.on{display:flex}
+.bot-h{background:var(--ink);color:#fff;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;font-weight:700}
+.bot-h small{display:block;font-weight:500;color:#cbd5e1;font-size:12px}
+.bot-h button{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;line-height:1}
+.bot-m{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+.bot-b{max-width:86%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.45;word-wrap:break-word}
+.bot-b.a{background:#fff;border:1px solid var(--line);align-self:flex-start}
+.bot-b.u{background:var(--orange);color:#fff;align-self:flex-end}
+.bot-b a.bot-wa{display:inline-block;margin-top:8px;background:#16A34A;color:#fff;text-decoration:none;padding:8px 12px;border-radius:8px;font-weight:700}
+.bot-s{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px;background:var(--bg)}
+.bot-s button{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:12px;cursor:pointer}
+.bot-f{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);background:#fff}
+.bot-f input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;font:14px Inter,system-ui,sans-serif}
+.bot-f button{background:var(--orange);color:#fff;border:0;border-radius:10px;padding:0 14px;font-weight:700;cursor:pointer}
+.bot-f button:disabled{opacity:.5}
+@media(max-width:760px){.bot-fab{bottom:78px}.bot{right:8px;left:8px;width:auto;bottom:8px;height:calc(100vh - 80px)}}
 </style>
 </head>
 <body>
@@ -1015,6 +1036,71 @@ function chargerDonnees() {
 }
 chargerDonnees();
 if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+</script>
+
+<button class="bot-fab" id="botFab" type="button" aria-label="Ouvrir l'assistant DENOYERS"><i></i>Une question ?</button>
+<div class="bot" id="bot" role="dialog" aria-label="Assistant DENOYERS">
+  <div class="bot-h"><div>Assistant DENOYERS<small>Prix, produits, livraison</small></div><button type="button" id="botX" aria-label="Fermer">×</button></div>
+  <div class="bot-m" id="botM"></div>
+  <form class="bot-f" id="botF"><input id="botI" maxlength="600" placeholder="Écrivez votre question…" autocomplete="off"><button type="submit" id="botB">Envoyer</button></form>
+</div>
+<script src="bot-flows.js"></script>
+<script>
+(function(){
+  var fab=document.getElementById('botFab'),box=document.getElementById('bot'),M=document.getElementById('botM'),F=document.getElementById('botF'),I=document.getElementById('botI'),B=document.getElementById('botB');
+  var FL=window.BOT_FLOWS||{noeuds:{},mots:[]}, hist=[], cfg=window.DENOYERS_CONFIG||{};
+  var wa=function(t){return 'https://wa.me/'+String(cfg.whatsapp||'').replace(/\D/g,'')+'?text='+encodeURIComponent(t);};
+  var waOk=function(){return cfg.whatsapp&&!/X/.test(cfg.whatsapp);};
+  var norm=function(t){return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');};
+  function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function prixDe(p){return p.price?fmt(p.price)+(p.unit?' / '+p.unit:''):'prix sur demande';}
+  function jetons(t){
+    return String(t)
+     .replace(/\{prix:([^}]+)\}/g,function(_,id){var p=PRODUCTS.find(function(x){return x.id===id});return p?prixDe(p):'prix sur demande';})
+     .replace(/\{liste:([^}]+)\}/g,function(_,c){var l=PRODUCTS.filter(function(x){return x.cat===c});return l.length?l.map(function(p){return '• '+p.name+' : '+prixDe(p);}).join('\n'):'(bientôt disponible)';})
+     .replace(/\{tel\}/g,cfg.phone||'').replace(/\{adresse\}/g,cfg.address||'').replace(/\{whatsapp\}/g,cfg.whatsapp||'');
+  }
+  function bulle(cls,texte){var d=document.createElement('div');d.className='bot-b '+cls;d.innerHTML=esc(texte).replace(/\n/g,'<br>');M.appendChild(d);M.scrollTop=M.scrollHeight;return d;}
+  function boutons(l){
+    if(!l||!l.length) return;
+    var w=document.createElement('div');w.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;max-width:96%';
+    l.forEach(function(b){
+      var el;
+      if(b.wa!==undefined){ if(!waOk()) return; el=document.createElement('a'); el.href=wa(b.wa); el.target='_blank'; el.rel='noopener'; }
+      else { el=document.createElement('button'); el.type='button'; el.onclick=function(){ w.remove(); if(b.page){ouvrir(false);location.hash=b.page;} else if(b.to){bulle('u',b.label);aller(b.to);} }; }
+      el.textContent=b.label; el.style.cssText='background:#fff;border:1px solid var(--orange);color:var(--ink);border-radius:999px;padding:7px 12px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none';
+      w.appendChild(el);
+    });
+    M.appendChild(w);M.scrollTop=M.scrollHeight;
+  }
+  function aller(id){var n=FL.noeuds[id]; if(!n) n=FL.noeuds[FL.depart||'accueil']; if(!n) return; bulle('a',jetons(n.texte)); boutons(n.boutons);}
+  function produitProche(q){
+    var mots=q.split(/[^a-z0-9.]+/).filter(function(w){return w.length>=3||/\d/.test(w);}); if(!mots.length) return null;
+    var best=null,bs=0;
+    PRODUCTS.forEach(function(p){var n=norm(p.name+' '+(p.brand||'')); var sc=mots.filter(function(w){return n.indexOf(w)>=0;}).length; if(sc>bs){bs=sc;best=p;}});
+    return best?{p:best,sc:bs}:null;
+  }
+  async function repondre(texte){
+    var q=norm(texte)+' ';
+    var m=(FL.mots||[]).find(function(r){return r.si.some(function(w){return q.indexOf(w)>=0;});});
+    var pp=produitProche(q), p=pp&&pp.p;
+    if(p&&(pp.sc>=2||!m)){
+      bulle('a',p.name+' : '+prixDe(p)+(p.gros&&p.grosMin?'\nPrix de gros : '+fmt(p.gros)+' dès '+p.grosMin+'.':'')+'\nPour la disponibilité, l\'équipe confirme sur WhatsApp.');
+      boutons([{label:'Commander',to:'commande'},{label:'Autre produit',to:'prix'},{label:'Vérifier le stock',wa:'Bonjour DENOYERS, avez-vous en stock : '+p.name+' ?'}]); return;
+    }
+    if(m){aller(m.to);return;}
+    if(FL.ia){
+      var att=bulle('a','…'); hist.push({role:'user',content:texte});
+      try{var r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:hist.slice(-10)})}); var d=await r.json(); att.remove();
+        if(r.ok&&d.reponse){hist.push({role:'assistant',content:d.reponse}); bulle('a',d.reponse.replace(/\[\[WA:[\s\S]*?\]\]/,'').trim()); return;}
+      }catch(e){att.remove();}
+    }
+    bulle('a',FL.repli||'Je n\'ai pas compris.'); boutons(FL.repliBoutons);
+  }
+  function ouvrir(v){box.classList.toggle('on',v); fab.style.display=v?'none':'flex'; if(v){ if(!M.children.length) aller(FL.depart||'accueil'); I.focus(); }}
+  fab.onclick=function(){ouvrir(true)}; document.getElementById('botX').onclick=function(){ouvrir(false)};
+  F.onsubmit=function(e){e.preventDefault();var t=I.value.trim();if(!t)return;I.value='';bulle('u',t);repondre(t);};
+})();
 </script>
 </body>
 </html>
