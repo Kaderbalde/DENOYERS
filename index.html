@@ -300,9 +300,14 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
 .bot-s{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px;background:var(--bg)}
 .bot-s button{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:12px;cursor:pointer}
 .bot-f{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);background:#fff}
-.bot-f input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;font:14px Inter,system-ui,sans-serif}
-.bot-f button{background:var(--orange);color:#fff;border:0;border-radius:10px;padding:0 14px;font-weight:700;cursor:pointer}
+.bot-f input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;font:14px Inter,system-ui,sans-serif}
+.bot-f button{flex:none;background:var(--orange);color:#fff;border:0;border-radius:10px;padding:0 14px;font-weight:700;cursor:pointer}
 .bot-f button:disabled{opacity:.5}
+.bot-h .bot-v{font-size:18px;margin-right:6px;opacity:.55}
+.bot-h .bot-v.on{opacity:1}
+.bot-mic{background:#fff!important;color:var(--ink)!important;border:1px solid var(--line)!important;font-size:18px;padding:0 12px!important}
+.bot-mic.on{background:#DC2626!important;color:#fff!important;border-color:#DC2626!important;animation:botp 1s infinite}
+@keyframes botp{50%{opacity:.6}}
 @media(max-width:760px){.bot-fab{bottom:78px}.bot{right:8px;left:8px;width:auto;bottom:8px;height:calc(100vh - 80px)}}
 </style>
 </head>
@@ -1040,9 +1045,9 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEv
 
 <button class="bot-fab" id="botFab" type="button" aria-label="Ouvrir l'assistant DENOYERS"><i></i>Une question ?</button>
 <div class="bot" id="bot" role="dialog" aria-label="Assistant DENOYERS">
-  <div class="bot-h"><div>Assistant DENOYERS<small>Prix, produits, livraison</small></div><button type="button" id="botX" aria-label="Fermer">×</button></div>
+  <div class="bot-h"><div>Assistant DENOYERS<small>Prix, produits, livraison</small></div><div><button type="button" class="bot-v" id="botV" aria-label="Activer la voix" title="Lire les réponses à voix haute">🔊</button><button type="button" id="botX" aria-label="Fermer">×</button></div></div>
   <div class="bot-m" id="botM"></div>
-  <form class="bot-f" id="botF"><input id="botI" maxlength="600" placeholder="Écrivez votre question…" autocomplete="off"><button type="submit" id="botB">Envoyer</button></form>
+  <form class="bot-f" id="botF"><input id="botI" maxlength="600" placeholder="Écrivez votre question…" autocomplete="off"><button type="button" class="bot-mic" id="botMic" aria-label="Parler" title="Parler" hidden>🎤</button><button type="submit" id="botB">Envoyer</button></form>
 </div>
 <script src="bot-flows.js"></script>
 <script>
@@ -1060,7 +1065,13 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEv
      .replace(/\{liste:([^}]+)\}/g,function(_,c){var l=PRODUCTS.filter(function(x){return x.cat===c});return l.length?l.map(function(p){return '• '+p.name+' : '+prixDe(p);}).join('\n'):'(bientôt disponible)';})
      .replace(/\{tel\}/g,cfg.phone||'').replace(/\{adresse\}/g,cfg.address||'').replace(/\{whatsapp\}/g,cfg.whatsapp||'');
   }
-  function bulle(cls,texte){var d=document.createElement('div');d.className='bot-b '+cls;d.innerHTML=esc(texte).replace(/\n/g,'<br>');M.appendChild(d);M.scrollTop=M.scrollHeight;return d;}
+  var voixOn=false, synth=window.speechSynthesis;
+  function parler(t){
+    if(!voixOn||!synth) return;
+    var d=String(t).replace(/GNF/g,'francs guinéens').replace(/[•\n]+/g,'. ').replace(/\//g,' le ').replace(/\s+/g,' ');
+    try{synth.cancel(); var u=new SpeechSynthesisUtterance(d); u.lang='fr-FR'; u.rate=0.95; synth.speak(u);}catch(e){}
+  }
+  function bulle(cls,texte){if(cls==='a'&&texte!=='…') parler(texte); var d=document.createElement('div');d.className='bot-b '+cls;d.innerHTML=esc(texte).replace(/\n/g,'<br>');M.appendChild(d);M.scrollTop=M.scrollHeight;return d;}
   function boutons(l){
     if(!l||!l.length) return;
     var w=document.createElement('div');w.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;max-width:96%';
@@ -1099,6 +1110,23 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEv
   }
   function ouvrir(v){box.classList.toggle('on',v); fab.style.display=v?'none':'flex'; if(v){ if(!M.children.length) aller(FL.depart||'accueil'); I.focus(); }}
   fab.onclick=function(){ouvrir(true)}; document.getElementById('botX').onclick=function(){ouvrir(false)};
+  var V=document.getElementById('botV'), Mic=document.getElementById('botMic');
+  if(!synth) V.hidden=true;
+  V.onclick=function(){voixOn=!voixOn; V.classList.toggle('on',voixOn); if(!voixOn&&synth) synth.cancel(); else parler('Voix activée.');};
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition, rec=null;
+  if(SR){
+    Mic.hidden=false;
+    Mic.onclick=function(){
+      if(rec){rec.stop();return;}
+      if(synth) synth.cancel();
+      rec=new SR(); rec.lang='fr-FR'; rec.interimResults=false; rec.maxAlternatives=1;
+      Mic.classList.add('on'); I.placeholder='Je vous écoute…';
+      rec.onresult=function(e){var t=e.results[0][0].transcript; voixOn=true; V.classList.add('on'); I.value=''; bulle('u',t); repondre(t);};
+      rec.onerror=function(e){ if(e.error==='not-allowed'||e.error==='service-not-allowed') bulle('a','Le micro est bloqué. Autorisez-le dans les réglages du navigateur, ou écrivez votre question.'); };
+      rec.onend=function(){rec=null;Mic.classList.remove('on');I.placeholder='Écrivez votre question…';};
+      try{rec.start();}catch(x){rec=null;Mic.classList.remove('on');}
+    };
+  }
   F.onsubmit=function(e){e.preventDefault();var t=I.value.trim();if(!t)return;I.value='';bulle('u',t);repondre(t);};
 })();
 </script>
