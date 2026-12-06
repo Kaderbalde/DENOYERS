@@ -20,7 +20,7 @@
 <meta name="geo.region" content="GN">
 <meta name="geo.placename" content="Conakry">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"HardwareStore","name":"DENOYERS","description":"Grossiste et détaillant en matériaux de construction : ciment, fer à béton, peinture, tuyauterie, tôles et outillage.","url":"https://denoyers.vercel.app/","logo":"https://denoyers.vercel.app/icons/icon-512.png","image":"https://denoyers.vercel.app/icons/icon-512.png","priceRange":"GNF","address":{"@type":"PostalAddress","addressLocality":"Conakry","addressCountry":"GN"},"areaServed":[{"@type":"City","name":"Conakry"},{"@type":"Country","name":"Guinée"}],"paymentAccepted":"Espèces, Mobile Money","currenciesAccepted":"GNF"}
+{"@context":"https://schema.org","@type":"HardwareStore","name":"DENOYERS","description":"Grossiste et détaillant en matériaux de construction : ciment, fer à béton, peinture, tuyauterie, tôles et outillage.","url":"https://denoyers.vercel.app/","logo":"https://denoyers.vercel.app/icons/icon-512.png","image":"https://denoyers.vercel.app/icons/icon-512.png","sameAs":["https://www.facebook.com/share/1G7E9yrGRU/"],"priceRange":"GNF","address":{"@type":"PostalAddress","addressLocality":"Conakry","addressCountry":"GN"},"areaServed":[{"@type":"City","name":"Conakry"},{"@type":"Country","name":"Guinée"}],"paymentAccepted":"Espèces, Mobile Money","currenciesAccepted":"GNF"}
 </script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20110%22%3E%3Cmask%20id%3D%22m%22%3E%3Cpath%20d%3D%22M5%206%20H50%20C79%206%2096%2029%2096%2057%20C96%2086%2076%20106%2047%20106%20H5%20Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M25%2026%20H70%20C80%2026%2087%2029%2093%2034%20L100%2034%20V39%20C72%2040%2056%2047%2046%2058%20C39%2066%2033%2076%2025%2080%20Z%22%20fill%3D%22%23000%22/%3E%3Cpath%20d%3D%22M0%2093%20C10%2090%2020%2086%2031%2080%20C50%2070%2070%2060%20100%2059%20V64%20C73%2065%2054%2075%2036%2085%20C22%2093%2010%2097%200%2099%20Z%22%20fill%3D%22%23000%22/%3E%3C/mask%3E%3Cg%20mask%3D%22url%28%23m%29%22%3E%3Crect%20width%3D%22100%22%20height%3D%22110%22%20fill%3D%22%23111827%22/%3E%3Cpath%20d%3D%22M0%2082%20C14%2082%2030%2075%2040%2063%20C52%2049%2068%2039%20100%2038%20V59%20C70%2060%2050%2070%2031%2080%20C20%2086%2010%2090%200%2093%20Z%22%20fill%3D%22%23FF7A00%22/%3E%3C/g%3E%3C/svg%3E">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -597,7 +597,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
     <div><span style="display:flex;align-items:center;gap:10px"><svg viewBox="0 0 100 110" width="36" height="40" aria-hidden="true" style="color:#fff"><use href="#dlogo"/></svg><b style="font-family:Montserrat,sans-serif;font-size:22px;font-weight:800">DENOYERS</b></span><span style="font-size:12px;letter-spacing:1.2px;color:#9CA3AF">MATÉRIAUX <span style="color:#FF7A00">•</span> RESTAURATION <span style="color:#FF7A00">•</span> AGRICULTURE <span style="color:#FF7A00">•</span> FORMATION</span><span data-address></span><span>Lun – Sam · 08h00 – 18h30</span></div>
     <div><b>Produits</b><a href="#ciment">Ciment</a><a href="#fer">Fer à béton</a><a href="#peinture">Peinture</a><a href="#tuyauterie">Tuyauterie</a><a href="#toiture">Tôles &amp; toiture</a><a href="#outillage">Outillage</a></div>
     <div><b>Services</b><a href="#livraison">Livraison et zones</a><a href="#livraison">Intérieur du pays</a><a href="#packs">Packs chantier</a><a href="#pro">Espace pro</a><a href="#contact">Demande de devis</a></div>
-    <div><b>Contact</b><span>Tél. : <span data-phone></span></span><a data-wa="Bonjour DENOYERS, je souhaite un renseignement." href="#">WhatsApp</a><a id="mapsLink2" href="#" target="_blank" rel="noopener">Voir sur Google Maps</a></div>
+    <div><b>Contact</b><span>Tél. : <span data-phone></span></span><a data-wa="Bonjour DENOYERS, je souhaite un renseignement." href="#">WhatsApp</a><a id="fbLink" href="#" target="_blank" rel="noopener" hidden>Facebook</a><a id="mapsLink2" href="#" target="_blank" rel="noopener">Voir sur Google Maps</a></div>
   </div>
   <div class="legal">
     <span>© <span id="year">2026</span> DÉNOYER MATÉRIAUX &amp; SERVICES SARL · <span data-legal></span></span>
@@ -624,6 +624,7 @@ const CONFIG = Object.assign({
   address: '[Adresse du dépôt], [repère connu], Conakry',
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Conakry',   // lien Google Maps du dépôt
   legal: 'RCCM [N°] · NIF [N°]',
+  facebook: 'https://www.facebook.com/share/1G7E9yrGRU/',   // lien de la page Facebook (ex. https://www.facebook.com/denoyers)
   adminUrl: 'vendeur.html'
 }, window.DENOYERS_CONFIG || {});
 
@@ -995,6 +996,7 @@ $$('[data-address]').forEach(e => e.textContent = CONFIG.address);
 $$('[data-legal]').forEach(e => e.textContent = CONFIG.legal);
 $$('[data-wa]').forEach(a => { a.href = waUrl(a.dataset.wa); a.target = '_blank'; a.rel = 'noopener'; });
 $('#mapsLink').href = CONFIG.mapsUrl; $('#mapsLink2').href = CONFIG.mapsUrl; $('#adminLink').href = CONFIG.adminUrl;
+if (CONFIG.facebook) { $('#fbLink').href = CONFIG.facebook; $('#fbLink').hidden = false; }
 $('#year').textContent = new Date().getFullYear();
 renderHome(); renderPacks(); renderZones(); refreshCart(); route();
 
@@ -1063,7 +1065,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEv
     return String(t)
      .replace(/\{prix:([^}]+)\}/g,function(_,id){var p=PRODUCTS.find(function(x){return x.id===id});return p?prixDe(p):'prix sur demande';})
      .replace(/\{liste:([^}]+)\}/g,function(_,c){var l=PRODUCTS.filter(function(x){return x.cat===c});return l.length?l.map(function(p){return '• '+p.name+' : '+prixDe(p);}).join('\n'):'(bientôt disponible)';})
-     .replace(/\{tel\}/g,cfg.phone||'').replace(/\{adresse\}/g,cfg.address||'').replace(/\{whatsapp\}/g,cfg.whatsapp||'');
+     .replace(/\{tel\}/g,cfg.phone||'').replace(/\{adresse\}/g,cfg.address||'').replace(/\{whatsapp\}/g,cfg.whatsapp||'').replace(/\{facebook\}/g,cfg.facebook||'');
   }
   var voixOn=false, synth=window.speechSynthesis;
   function parler(t){
@@ -1077,7 +1079,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEv
     var w=document.createElement('div');w.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;max-width:96%';
     l.forEach(function(b){
       var el;
-      if(b.wa!==undefined){ if(!waOk()) return; el=document.createElement('a'); el.href=wa(b.wa); el.target='_blank'; el.rel='noopener'; }
+      if(b.url!==undefined){ var u=jetons(b.url); if(!u||!/^https:/.test(u)) return; el=document.createElement('a'); el.href=u; el.target='_blank'; el.rel='noopener'; }
+      else if(b.wa!==undefined){ if(!waOk()) return; el=document.createElement('a'); el.href=wa(b.wa); el.target='_blank'; el.rel='noopener'; }
       else { el=document.createElement('button'); el.type='button'; el.onclick=function(){ w.remove(); if(b.page){ouvrir(false);location.hash=b.page;} else if(b.to){bulle('u',b.label);aller(b.to);} }; }
       el.textContent=b.label; el.style.cssText='background:#fff;border:1px solid var(--orange);color:var(--ink);border-radius:999px;padding:7px 12px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none';
       w.appendChild(el);
