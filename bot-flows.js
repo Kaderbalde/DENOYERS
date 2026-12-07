@@ -10,6 +10,7 @@
    - boutons : { label: 'Texte du bouton', to: 'nom_du_noeud' }
                { label: '...', wa: 'Message prérempli pour WhatsApp' }
                { label: '...', page: 'catalogue' }   ouvre une page du site
+               { label: '...', url: 'https://...' }    ouvre un lien externe ({facebook} = page Facebook de config.js)
    - mots : si le client écrit l'un de ces mots, le robot va au noeud indiqué.
    - ia : true  = si le robot ne comprend pas, il demande à l'IA (api/chat.js).
    ========================================================= */
@@ -83,6 +84,7 @@ window.BOT_FLOWS = {
       texte: "Adresse : {adresse}\nTéléphone : {tel}\nVous pouvez aussi nous écrire sur WhatsApp.",
       boutons: [
         { label: 'Écrire sur WhatsApp', wa: 'Bonjour DENOYERS, j\'ai une question.' },
+        { label: 'Notre page Facebook', url: '{facebook}' },
         { label: 'Retour au menu', to: 'accueil' }
       ]
     },

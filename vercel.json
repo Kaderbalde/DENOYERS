@@ -1,0 +1,4 @@
+{
+  "functions": { "api/*.js": { "includeFiles": "bot-flows.js" } },
+  "crons": [ { "path": "/api/fb-brouillons", "schedule": "0 7 * * 1" } ]
+}

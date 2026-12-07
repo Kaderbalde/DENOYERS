@@ -313,11 +313,11 @@ function rendreMagasin() {
 }
 const ONGLETS = [
   ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['clients', 'Clients'],
-  ['pro', 'Demandes pro', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
+  ['pro', 'Demandes pro', 1], ['facebook', 'Facebook', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
   $('#tabs').innerHTML = ONGLETS.filter(o => !o[2] || estAdmin()).map(([id, t]) =>
-    `<button class="${S.tab === id ? 'on' : ''}" data-tab="${id}">${t}${id === 'commandes' && nNouvelles ? `<span class="n">${nNouvelles}</span>` : ''}${id === 'pro' && S._nPro ? `<span class="n">${S._nPro}</span>` : ''}</button>`).join('');
+    `<button class="${S.tab === id ? 'on' : ''}" data-tab="${id}">${t}${id === 'commandes' && nNouvelles ? `<span class="n">${nNouvelles}</span>` : ''}${id === 'pro' && S._nPro ? `<span class="n">${S._nPro}</span>` : ''}${id === 'facebook' && S._nFb ? `<span class="n">${S._nFb}</span>` : ''}</button>`).join('');
 }
 $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; afficher(); };
 
@@ -871,7 +871,7 @@ let alerteTimer;
 function demarrerAlertes() {
   clearInterval(alerteTimer); S.alertesConnues = null;
   chargerAlertes(); alerteTimer = setInterval(chargerAlertes, 60000);
-  if (estAdmin()) compterDemandesPro();
+  if (estAdmin()) { compterDemandesPro(); compterFb(); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user) chargerAlertes(); });
 $('#cloche').onclick = ouvrirAlertes;
@@ -931,6 +931,65 @@ document.addEventListener('click', async e => {
       await q(sb.from('demandes_pro').update({ note: val('fNotePro') || null, traite_par: S.user.id }).eq('id', x.proNote));
       toast('Note enregistrée'); afficher();
     });
+  }
+});
+
+
+/* ---------------- Facebook : publications à valider + questions à reprendre ---------------- */
+const STATUTS_PUB = { brouillon: 'À valider', publiee: 'Publiée', rejetee: 'Rejetée', erreur: 'Erreur' };
+async function compterFb() {
+  try {
+    const a = await sb.from('publications').select('id', { count: 'exact', head: true }).eq('statut', 'brouillon');
+    const b = await sb.from('fb_escalades').select('id', { count: 'exact', head: true }).eq('statut', 'nouvelle');
+    S._nFb = (a.count || 0) + (b.count || 0); rendreOnglets(S._nNouv);
+  } catch (e) {}
+}
+VUES.facebook = async v => {
+  const pubs = await q(sb.from('publications').select('*').order('created_at', { ascending: false }).limit(30));
+  const esc2 = await q(sb.from('fb_escalades').select('*').order('created_at', { ascending: false }).limit(50));
+  compterFb(); S._pubs = pubs;
+  const aTraiter = esc2.filter(x => x.statut === 'nouvelle');
+  v.innerHTML = `<div class="head"><h1>Facebook</h1><button class="btn btn-o" data-fb-nouveau>+ Nouvelle publication</button></div>
+    <p class="muted small" style="margin-top:-8px">Les publications proposées sont préparées chaque lundi à partir de votre catalogue. Rien n'est publié sans votre validation.</p>
+    <h2 style="font-size:18px;margin:18px 0 10px">Publications</h2>
+    <div class="orders">${pubs.length ? pubs.map(x => `<article class="card order"><div>
+      <h3>${esc(x.type.replace(/_/g, ' '))} <span class="badge b-${x.statut === 'publiee' ? 'acceptee' : x.statut === 'brouillon' ? 'nouvelle' : 'refusee'}">${STATUTS_PUB[x.statut]}</span></h3>
+      <div class="muted small">${dt(x.created_at)}${x.publiee_le ? ' · publiée le ' + dt(x.publiee_le) : ''}</div>
+      <div style="margin-top:8px;white-space:pre-wrap">${esc(x.texte)}</div>
+      ${x.erreur ? `<div class="small" style="margin-top:6px;color:var(--red)">⚠️ ${esc(x.erreur)}</div>` : ''}
+    </div><div class="acts">
+      ${x.statut === 'brouillon' || x.statut === 'erreur' ? `<button class="btn btn-g btn-s" data-fb-publier="${x.id}">Publier sur Facebook</button><button class="btn btn-l btn-s" data-fb-edit="${x.id}">Modifier</button><button class="btn btn-r btn-s" data-fb-rejeter="${x.id}">Rejeter</button>` : ''}
+    </div></article>`).join('') : '<div class="card empty">Aucune publication pour le moment.</div>'}</div>
+    <h2 style="font-size:18px;margin:26px 0 10px">Questions à reprendre ${aTraiter.length ? `<span class="badge b-nouvelle">${aTraiter.length}</span>` : ''}</h2>
+    <p class="muted small" style="margin-top:-6px">Messages et commentaires auxquels l'agent n'a pas pu répondre complètement. Répondez directement sur Facebook.</p>
+    <div class="orders">${esc2.length ? esc2.map(x => `<article class="card order"><div>
+      <h3>${x.canal === 'message' ? '💬 Message' : '🗨️ Commentaire'} <span class="badge b-${x.statut === 'nouvelle' ? 'nouvelle' : 'acceptee'}">${x.statut === 'nouvelle' ? 'À reprendre' : 'Traitée'}</span></h3>
+      <div class="muted small">${dt(x.created_at)}</div><div style="margin-top:8px">${esc(x.texte)}</div>
+    </div><div class="acts">${x.statut === 'nouvelle' ? `<a class="btn btn-d btn-s" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener">Ouvrir la boîte Facebook</a><button class="btn btn-g btn-s" data-fb-traitee="${x.id}">Marquer traitée</button>` : ''}</div></article>`).join('') : '<div class="card empty">Aucune question à reprendre.</div>'}</div>`;
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-fb-nouveau],[data-fb-publier],[data-fb-edit],[data-fb-rejeter],[data-fb-traitee]'); if (!b) return;
+  const x = b.dataset;
+  const champ = (t) => `<div class="field"><label for="fPubTxt">Texte de la publication</label><textarea id="fPubTxt" rows="9">${esc(t || '')}</textarea></div>`;
+  if ('fbNouveau' in x) return dialogue('Nouvelle publication', champ(''), async () => {
+    if (!val('fPubTxt')) throw new Error('Écrivez le texte de la publication.');
+    await q(sb.from('publications').insert({ type: 'libre', texte: val('fPubTxt') })); toast('Brouillon créé'); afficher();
+  }, 'Créer le brouillon');
+  if (x.fbEdit) { const d = (S._pubs || []).find(y => String(y.id) === x.fbEdit) || {};
+    return dialogue('Modifier la publication', champ(d.texte), async () => { await q(sb.from('publications').update({ texte: val('fPubTxt'), statut: 'brouillon' }).eq('id', x.fbEdit)); toast('Texte enregistré'); afficher(); }); }
+  if (x.fbRejeter) { if (!confirm('Rejeter cette publication ?')) return;
+    try { await q(sb.from('publications').update({ statut: 'rejetee' }).eq('id', x.fbRejeter)); afficher(); } catch (err) { toast(erreur(err), 1); } return; }
+  if (x.fbTraitee) { try { await q(sb.from('fb_escalades').update({ statut: 'traitee' }).eq('id', x.fbTraitee)); afficher(); } catch (err) { toast(erreur(err), 1); } return; }
+  if (x.fbPublier) {
+    if (!confirm('Publier ce texte maintenant sur la page Facebook DENOYERS ?')) return;
+    b.disabled = true;
+    try {
+      const { data } = await sb.auth.getSession();
+      const r = await fetch('/api/fb-publier', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + data.session.access_token }, body: JSON.stringify({ id: Number(x.fbPublier) }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.erreur || 'Publication impossible');
+      toast('Publié sur Facebook'); afficher();
+    } catch (err) { toast(erreur(err), 1); b.disabled = false; afficher(); }
   }
 });
 
