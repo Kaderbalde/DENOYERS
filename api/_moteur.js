@@ -3,9 +3,10 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const SB = () => process.env.SUPABASE_URL, KEY = () => process.env.SUPABASE_SERVICE_KEY;
 async function sb(chemin, opts = {}) {
-  const r = await fetch(SB() + '/rest/v1/' + chemin, Object.assign({}, opts, {
-    headers: Object.assign({ apikey: KEY(), Authorization: 'Bearer ' + KEY(), 'content-type': 'application/json' }, opts.headers || {})
-  }));
+  // Nouvelles clés (sb_secret_...) : elles ne s'envoient que dans l'en-tête apikey. Anciennes clés (JWT) : aussi en Authorization.
+  const h = { apikey: KEY(), 'content-type': 'application/json' };
+  if (!String(KEY()).startsWith('sb_')) h.Authorization = 'Bearer ' + KEY();
+  const r = await fetch(SB() + '/rest/v1/' + chemin, Object.assign({}, opts, { headers: Object.assign(h, opts.headers || {}) }));
   if (!r.ok) throw new Error('Supabase ' + r.status + ' ' + (await r.text().catch(() => '')));
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
