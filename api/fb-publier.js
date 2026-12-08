@@ -3,7 +3,7 @@ const M = require('./_moteur');
 const GRAPH = () => 'https://graph.facebook.com' + (process.env.FB_GRAPH_VERSION ? '/' + process.env.FB_GRAPH_VERSION : '');
 
 async function utilisateur(jeton) {
-  const r = await fetch(process.env.SUPABASE_URL + '/auth/v1/user', { headers: { apikey: process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_KEY, Authorization: 'Bearer ' + jeton } });
+  const r = await fetch(M.SB() + '/auth/v1/user', { headers: { apikey: String(process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_KEY || '').trim(), Authorization: 'Bearer ' + jeton } });
   if (!r.ok) return null; const u = await r.json(); return u && u.id ? u : null;
 }
 
