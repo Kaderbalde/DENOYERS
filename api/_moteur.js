@@ -1,7 +1,9 @@
 /* Moteur de réponses partagé (Facebook). Lit les dialogues de bot-flows.js, comme le robot du site. */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
-const SB = () => process.env.SUPABASE_URL, KEY = () => process.env.SUPABASE_SERVICE_KEY;
+// Adresse Supabase nettoyée : sans espace, sans « / » final, sans « /rest/v1 » collé par erreur.
+const SB = () => String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/, '').replace(/\/+$/, '');
+const KEY = () => String(process.env.SUPABASE_SERVICE_KEY || '').trim();
 async function sb(chemin, opts = {}) {
   // Nouvelles clés (sb_secret_...) : elles ne s'envoient que dans l'en-tête apikey. Anciennes clés (JWT) : aussi en Authorization.
   const h = { apikey: KEY(), 'content-type': 'application/json' };
@@ -86,4 +88,4 @@ async function repondre(texte) {
 
 function noeud(id) { return produits().then(p => rendreNoeud(id, p)); }
 
-module.exports = { sb, repondre, noeud, produits, norm, prixDe, fmt, env, lienWa };
+module.exports = { SB, sb, repondre, noeud, produits, norm, prixDe, fmt, env, lienWa };
