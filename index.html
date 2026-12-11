@@ -319,7 +319,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
 
 <div class="util"><div class="wrap">
   <span><span>🚚 Livraison à Conakry et à l'intérieur du pays</span><span>Paiement à la livraison</span></span>
-  <span><a href="#livraison">Livraison &amp; zones</a><a href="#contact">Aide</a><a href="#pro">Espace pro</a></span>
+  <span><a href="#livraison">Livraison &amp; zones</a><a href="#contact">Aide</a><a href="#pro">Espace pro</a><a id="adminLink2" href="vendeur.html">Espace gestion</a></span>
 </div></div>
 
 <header class="head"><div class="wrap">
@@ -995,7 +995,7 @@ $$('[data-phone]').forEach(e => e.textContent = CONFIG.phone);
 $$('[data-address]').forEach(e => e.textContent = CONFIG.address);
 $$('[data-legal]').forEach(e => e.textContent = CONFIG.legal);
 $$('[data-wa]').forEach(a => { a.href = waUrl(a.dataset.wa); a.target = '_blank'; a.rel = 'noopener'; });
-$('#mapsLink').href = CONFIG.mapsUrl; $('#mapsLink2').href = CONFIG.mapsUrl; $('#adminLink').href = CONFIG.adminUrl;
+$('#mapsLink').href = CONFIG.mapsUrl; $('#mapsLink2').href = CONFIG.mapsUrl; $('#adminLink').href = CONFIG.adminUrl; $('#adminLink2').href = CONFIG.adminUrl;
 if (CONFIG.facebook) { $('#fbLink').href = CONFIG.facebook; $('#fbLink').hidden = false; }
 $('#year').textContent = new Date().getFullYear();
 renderHome(); renderPacks(); renderZones(); refreshCart(); route();
