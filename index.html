@@ -372,6 +372,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
         <p>Livré sur votre chantier, payé à la livraison.</p>
         <span class="price-big" id="heroPrix">90 000 GNF <small>/ sac</small></span>
         <span class="small" id="heroAutre" style="color:#E7E5E4" hidden></span>
+        <span class="small" style="color:#E7E5E4;font-weight:600">Prix en vigueur à Télimélé · autres villes : sur demande</span>
         <div style="display:flex;flex-wrap:wrap;gap:12px">
           <button class="btn btn-orange" data-add="cim-sol-325" id="heroAdd">Ajouter au panier</button>
           <a class="btn btn-ghost" href="#ciment">Voir tous les ciments</a>
@@ -393,7 +394,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
   <div class="card perks">
     <div class="perk"><i><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="6" width="14" height="10"/><path d="M15 9h4l3 3v4h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></i><span><b>Livraison partout en Guinée</b><small>24–48 h à Conakry, intérieur sur devis</small></span></div>
     <div class="perk"><i><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg></i><span><b>Paiement à la livraison</b><small>Espèces, Orange Money, MTN MoMo</small></span></div>
-    <div class="perk"><i><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></i><span><b>Prix affichés</b><small>Le prix du site est le prix payé</small></span></div>
+    <div class="perk"><i><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></i><span><b>Prix affichés</b><small>Prix de Télimélé · autres villes sur demande</small></span></div>
     <div class="perk"><i><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></i><span><b>Conseil gratuit</b><small>Calcul des quantités par nos équipes</small></span></div>
   </div>
 
@@ -438,6 +439,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
           <select id="sort"><option value="pop">Meilleures ventes</option><option value="asc">Prix croissant</option><option value="desc">Prix décroissant</option><option value="name">Nom A → Z</option></select>
         </label>
       </div>
+      <div class="note" style="margin-bottom:12px">Prix affichés valables à <b>Télimélé</b>. Pour les autres villes, les prix sont communiqués <b>sur demande</b>.</div>
       <div id="brandBar" class="brandbar" hidden></div>
       <div id="searchInfo" class="note" hidden></div>
       <div class="grid" id="catGrid"></div>
@@ -493,7 +495,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
     <details><summary>Livrez-vous à l'intérieur du pays ?</summary><p>Oui. Nous livrons dans les villes de l'intérieur (Kindia, Boké, Mamou, Labé, Faranah, Kankan, N'Zérékoré et d'autres). Le transport et le délai sont fixés sur devis selon la destination et le volume.</p></details>
     <details><summary>Puis-je venir chercher ma commande au dépôt ?</summary><p>Oui, du lundi au samedi de 08h00 à 18h30. Prévenez-nous pour que votre commande soit prête.</p></details>
     <details><summary>Comment calculer les quantités pour mon chantier ?</summary><p>Envoyez-nous vos plans ou les dimensions sur WhatsApp : nos conseillers calculent les cubages et tonnages gratuitement.</p></details>
-    <details><summary>Les prix du site sont-ils à jour ?</summary><p>Oui, ce sont nos prix du jour. Ils vous sont confirmés au moment de la validation de la commande.</p></details>
+    <details><summary>Les prix du site sont-ils à jour ?</summary><p>Oui, ce sont nos prix du jour. Les prix affichés sont ceux de Télimélé ; pour les autres villes, ils sont communiqués sur demande. Le prix vous est confirmé au moment de la validation de la commande.</p></details>
   </div>
 </section>
 
@@ -1099,7 +1101,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEv
     var m=(FL.mots||[]).find(function(r){return r.si.some(function(w){return q.indexOf(w)>=0;});});
     var pp=produitProche(q), p=pp&&pp.p;
     if(p&&(pp.sc>=2||!m)){
-      bulle('a',p.name+' : '+prixDe(p)+(p.gros&&p.grosMin?'\nPrix de gros : '+fmt(p.gros)+' dès '+p.grosMin+'.':'')+'\nPour la disponibilité, l\'équipe confirme sur WhatsApp.');
+      bulle('a',p.name+' : '+prixDe(p)+(p.gros&&p.grosMin?'\nPrix de gros : '+fmt(p.gros)+' dès '+p.grosMin+'.':'')+'\nPrix valables à Télimélé, autres villes sur demande.\nPour la disponibilité, l\'équipe confirme sur WhatsApp.');
       boutons([{label:'Commander',to:'commande'},{label:'Autre produit',to:'prix'},{label:'Vérifier le stock',wa:'Bonjour DENOYERS, avez-vous en stock : '+p.name+' ?'}]); return;
     }
     if(m){aller(m.to);return;}

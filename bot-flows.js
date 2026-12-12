@@ -36,7 +36,7 @@ window.BOT_FLOWS = {
     },
 
     prix: {
-      texte: "De quel produit voulez-vous le prix ? Vous pouvez aussi écrire son nom (par exemple « ciment 32.5 »).",
+      texte: "Les prix affichés sont ceux de Télimélé ; pour les autres villes, ils sont donnés sur demande.\nDe quel produit voulez-vous le prix ? Vous pouvez aussi écrire son nom (par exemple « ciment 32.5 »).",
       boutons: [
         { label: 'Ciment', to: 'p_ciment' },
         { label: 'Fer à béton', to: 'p_fer' },
