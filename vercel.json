@@ -1,9 +1,6 @@
 {
   "functions": {
     "api/*.js": {
-      "includeFiles": "bot-flows.js"
-    },
-    "api/fb-brouillons.js": {
       "includeFiles": "bot-flows.js",
       "maxDuration": 60
     }
