@@ -22,10 +22,14 @@ module.exports = async (req, res) => {
     const pub = l && l[0]; if (!pub) return res.status(404).json({ erreur: 'Publication introuvable' });
     if (!['brouillon', 'erreur'].includes(pub.statut)) return res.status(409).json({ erreur: 'Déjà traitée' });
 
+    if (pub.type === 'video') return res.status(400).json({ erreur: 'Les idées de vidéo ne se publient pas ici' });
     const avecImage = !!pub.image_url;
+    // Programmation au meilleur moment (au moins 11 minutes dans le futur, au plus 6 mois)
+    const quand = corps.programmer && pub.planifie_pour ? Math.floor(new Date(pub.planifie_pour).getTime() / 1000) : 0;
+    const prog = quand && quand > Date.now() / 1000 + 660 ? quand : 0;
     const r = await fetch(GRAPH() + '/' + process.env.FB_PAGE_ID + (avecImage ? '/photos' : '/feed') + '?access_token=' + encodeURIComponent(process.env.FB_PAGE_TOKEN), {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(avecImage ? { url: pub.image_url, caption: pub.texte } : { message: pub.texte })
+      body: JSON.stringify(Object.assign(avecImage ? { url: pub.image_url, caption: pub.texte } : { message: pub.texte }, prog ? { published: false, scheduled_publish_time: prog } : {}))
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -33,7 +37,7 @@ module.exports = async (req, res) => {
       await M.sb('publications?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ statut: 'erreur', erreur: msg }) });
       return res.status(502).json({ erreur: 'Facebook a refusé : ' + msg });
     }
-    await M.sb('publications?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ statut: 'publiee', fb_post_id: d.post_id || d.id || null, publiee_le: new Date().toISOString(), valide_par: u.id, erreur: null }) });
-    return res.status(200).json({ ok: true, id: d.post_id || d.id });
+    await M.sb('publications?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ statut: 'publiee', fb_post_id: d.post_id || d.id || null, publiee_le: prog ? new Date(prog * 1000).toISOString() : new Date().toISOString(), valide_par: u.id, erreur: null }) });
+    return res.status(200).json({ ok: true, id: d.post_id || d.id, programmee: !!prog });
   } catch (e) { console.error(e); return res.status(500).json({ erreur: 'Erreur du serveur' }); }
 };
