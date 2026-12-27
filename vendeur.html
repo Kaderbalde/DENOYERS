@@ -671,7 +671,7 @@ async function stockGlobal(v) {
   const f = S.stockFiltre || { rayon: '', marque: '', etat: '' };
   const marques = [...new Set(S.produits.map(p => p.marque).filter(Boolean))].sort();
   const lignes = S.produits.filter(p => p.actif).map(p => {
-    const parMag = mags.map(m => { const s = st[cle(m.id, p.id)] || { quantite: 0, seuil_alerte: 10 }; return { m, q: Number(s.quantite), seuil: Number(s.seuil_alerte), bas: Number(s.quantite) <= Number(s.seuil_alerte) }; });
+    const parMag = mags.map(m => { const s = st[cle(m.id, p.id)] || { quantite: 0, seuil_alerte: 0 }; return { m, q: Number(s.quantite), seuil: Number(s.seuil_alerte), bas: Number(s.quantite) <= Number(s.seuil_alerte) }; });
     const total = parMag.reduce((t, x) => t + x.q, 0);
     return { p, parMag, total, valeur: total * (p.prix || 0), nbBas: parMag.filter(x => x.bas).length };
   }).filter(l => (!f.rayon || l.p.categorie === f.rayon) && (!f.marque || l.p.marque === f.marque)
@@ -728,7 +728,7 @@ VUES.stock = async v => {
   v.innerHTML = `<div class="head"><h1>Stock · ${esc(nomMagasin(S.mag))}</h1><button class="btn btn-o" data-mvt="entree">+ Réception de marchandise</button></div>
     <div class="card panel" style="margin-bottom:16px"><div class="tw"><table>
       <tr><th>Produit</th><th>Rayon</th><th class="num">En stock</th><th class="num">Seuil d'alerte</th><th>État</th><th></th></tr>
-      ${S.produits.filter(p => p.actif).map(p => { const s = st[p.id] || { quantite: 0, seuil_alerte: 10 }; const bas = Number(s.quantite) <= Number(s.seuil_alerte);
+      ${S.produits.filter(p => p.actif).map(p => { const s = st[p.id] || { quantite: 0, seuil_alerte: 0 }; const bas = Number(s.quantite) <= Number(s.seuil_alerte);
         return `<tr><td><b>${esc(p.nom)}</b></td><td class="muted">${esc(CATS[p.categorie] || p.categorie)}</td><td class="num" style="font-weight:700">${qte(s.quantite)} <span class="muted small">${esc(p.unite)}</span></td><td class="num">${estAdmin() ? `<button class="linkbtn" data-seuil="${p.id}" data-val="${s.seuil_alerte}">${qte(s.seuil_alerte)}</button>` : qte(s.seuil_alerte)}</td><td><span class="badge ${bas ? 'b-alerte' : 'b-ok'}">${bas ? 'À réapprovisionner' : 'OK'}</span></td><td class="num"><button class="btn btn-l btn-s" data-mvt="entree" data-p="${p.id}">Entrée</button> <button class="btn btn-l btn-s" data-mvt="ajustement" data-p="${p.id}" data-q="${s.quantite}">Corriger</button></td></tr>`; }).join('')}
     </table></div></div>
     <div class="card panel"><h2>Derniers mouvements</h2>${mvts.length ? `<div class="tw"><table><tr><th>Date</th><th>Type</th><th>Produit</th><th class="num">Quantité</th><th>Par</th><th>Note</th></tr>${mvts.map(m => `<tr><td>${dt(m.created_at)}</td><td>${TYPES[m.type] || m.type}</td><td>${esc(nomProduit(m.produit_id))}</td><td class="num" style="color:${m.quantite < 0 ? 'var(--red)' : 'var(--green)'};font-weight:700">${m.quantite > 0 ? '+' : ''}${qte(m.quantite)}</td><td>${esc(nomVendeur(m.auteur_id))}</td><td class="muted small">${esc(m.note || '')}</td></tr>`).join('')}</table></div>` : '<p class="muted">Aucun mouvement pour l\'instant.</p>'}</div>`;
