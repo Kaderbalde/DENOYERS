@@ -313,7 +313,7 @@ function rendreMagasin() {
 }
 const ONGLETS = [
   ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['clients', 'Clients'],
-  ['pro', 'Demandes pro', 1], ['facebook', 'Facebook', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
+  ['pro', 'Demandes pro', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
   $('#tabs').innerHTML = ONGLETS.filter(o => !o[2] || estAdmin()).map(([id, t]) =>
@@ -875,7 +875,7 @@ let alerteTimer;
 function demarrerAlertes() {
   clearInterval(alerteTimer); S.alertesConnues = null;
   chargerAlertes(); alerteTimer = setInterval(chargerAlertes, 60000);
-  if (estAdmin()) { compterDemandesPro(); compterFb(); }
+  if (estAdmin()) { compterDemandesPro(); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user) chargerAlertes(); });
 $('#cloche').onclick = ouvrirAlertes;
