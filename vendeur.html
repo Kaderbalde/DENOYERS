@@ -313,7 +313,7 @@ function rendreMagasin() {
 }
 const ONGLETS = [
   ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['clients', 'Clients'],
-  ['pro', 'Demandes pro', 1], ['facebook', 'Facebook', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
+  ['pro', 'Demandes pro', 1], ['facebook', 'Facebook', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
   $('#tabs').innerHTML = ONGLETS.filter(o => !o[2] || estAdmin()).map(([id, t]) =>
@@ -1001,6 +1001,137 @@ document.addEventListener('click', async e => {
   }
 });
 
+
+/* ---------------- Tricycle : courses, dépenses, rentabilité (administrateur) ---------------- */
+const DEP_CATS = { carburant: 'Carburant', entretien: 'Entretien', reparation: 'Réparation', assurance: 'Assurance', salaire: 'Salaire du chauffeur', autre: 'Autre' };
+const COURSE_ST = { a_faire: 'À faire', faite: 'Faite', annulee: 'Annulée' };
+const TYPE_COURSE = { denoyers: 'DENOYERS', externe: 'Extérieur' };
+const auj = () => new Date().toISOString().slice(0, 10);
+const somme = (l, f) => l.reduce((t, x) => t + (Number(f(x)) || 0), 0);
+const dateFr = d => { const [a, m, j] = String(d).split('-'); return j + '/' + m + '/' + a; };
+
+VUES.tricycle = async v => {
+  let veh, zones, cs, dps;
+  try {
+    [veh, zones, cs, dps] = await Promise.all([
+      q(sb.from('vehicules').select('*').order('created_at')),
+      q(sb.from('zones_livraison').select('*').order('rang').order('nom')),
+      q(sb.from('livraisons').select('*').order('date_course', { ascending: false }).order('id', { ascending: false }).limit(3000)),
+      q(sb.from('depenses_vehicule').select('*').order('date_depense', { ascending: false }).order('id', { ascending: false }).limit(3000))
+    ]);
+  } catch (err) {
+    if (/does not exist|schema cache|relation/i.test(erreur(err))) { v.innerHTML = '<div class="err">La gestion du tricycle n\'est pas encore installée : exécutez le fichier <b>supabase/tricycle.sql</b> dans Supabase (SQL Editor), puis rechargez cette page.</div>'; return; }
+    throw err;
+  }
+  const t = S.tri = { veh: veh[0] || null, zones, cs, dps };
+  const mois = S.triMois || auj().slice(0, 7);
+  const fait = cs.filter(c => c.statut === 'faite');
+  const mc = cs.filter(c => c.date_course.startsWith(mois) && c.statut !== 'annulee');
+  const mf = mc.filter(c => c.statut === 'faite');
+  const md = dps.filter(d => d.date_depense.startsWith(mois));
+  const ca = somme(mf, c => c.montant), caD = somme(mf.filter(c => c.type === 'denoyers'), c => c.montant), caE = ca - caD;
+  const dep = somme(md, d => d.montant), res = ca - dep;
+  const aEncaisser = somme(mf.filter(c => !c.paye), c => c.montant);
+  const cumul = somme(fait, c => c.montant) - somme(dps, d => d.montant);
+  const prix = t.veh ? Number(t.veh.prix_achat) : 0;
+  const taux = prix > 0 ? Math.max(0, Math.min(100, cumul / prix * 100)) : 0;
+  const nomMois = new Date(mois + '-01T12:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  if (!t.veh) { v.innerHTML = `<div class="head"><h1>Tricycle</h1></div><div class="card empty"><p>Enregistrez d'abord votre tricycle (prix d'achat, date) pour suivre ses courses, ses dépenses et sa rentabilité.</p><button class="btn btn-o" data-tri-veh>+ Enregistrer le tricycle</button></div>`; return; }
+  v.innerHTML = `<div class="head"><h1>Tricycle · ${esc(t.veh.nom)}</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-o" data-tri-course="">+ Nouvelle course</button><button class="btn btn-l" data-tri-dep="">+ Dépense</button><button class="btn btn-l" data-tri-veh>Fiche du tricycle</button></div></div>
+    <div class="field" style="max-width:240px"><label for="triMois">Mois affiché</label><input type="month" id="triMois" value="${mois}"></div>
+    <div class="kpis">
+      <div class="card kpi"><small>Courses faites (${esc(nomMois)})</small><b>${mf.length}</b><span class="muted small">${mc.length - mf.length} à faire</span></div>
+      <div class="card kpi"><small>Recettes du mois</small><b>${gnf(ca)}</b><span class="muted small">DENOYERS ${gnf(caD)} · Extérieur ${gnf(caE)}</span></div>
+      <div class="card kpi"><small>Dépenses du mois</small><b>${gnf(dep)}</b></div>
+      <div class="card kpi big"><small>Résultat du mois</small><b style="${res < 0 ? 'color:var(--red)' : ''}">${gnf(res)}</b><span class="muted small">à encaisser : ${gnf(aEncaisser)}</span></div>
+    </div>
+    <div class="card panel"><h2>Rentabilité du tricycle</h2>
+      <p style="margin:0 0 8px">Acheté ${gnf(prix)}${t.veh.date_achat ? ' le ' + dateFr(t.veh.date_achat) : ''}. Résultat cumulé depuis le début : <b>${gnf(cumul)}</b> (recettes moins dépenses).</p>
+      <div style="background:#E7E5E4;border-radius:999px;height:14px;overflow:hidden"><div style="width:${taux.toFixed(1)}%;height:100%;background:var(--orange,#FF7A00)"></div></div>
+      <p class="muted small" style="margin:8px 0 0">${prix > 0 ? (cumul >= prix ? 'Le tricycle est amorti : il vous rapporte maintenant des bénéfices.' : 'Amorti à ' + taux.toFixed(0) + ' % · reste ' + gnf(prix - Math.max(0, cumul)) + ' à récupérer.') : 'Indiquez le prix d\'achat dans la fiche du tricycle pour suivre l\'amortissement.'}</p></div>
+    <div class="card panel" style="margin-top:16px"><h2>Courses de ${esc(nomMois)}</h2><div class="tw"><table><tr><th>Date</th><th>Type</th><th>Client</th><th>Livraison</th><th class="num">Montant</th><th>Paiement</th><th>État</th><th></th></tr>
+    ${mc.length ? cs.filter(c => c.date_course.startsWith(mois)).map(c => `<tr><td>${dateFr(c.date_course)}</td><td><span class="badge ${c.type === 'denoyers' ? 'b-marque' : 'b-nouvelle'}">${TYPE_COURSE[c.type]}</span></td><td><b>${esc(c.client_nom || '—')}</b>${c.client_tel ? `<br><span class="muted small">${esc(c.client_tel)}</span>` : ''}</td><td>${esc(c.description || '')}${c.zone_nom ? `<br><span class="muted small">${esc(c.zone_nom)}</span>` : ''}</td><td class="num">${gnf(c.montant)}</td><td>${c.statut === 'annulee' ? '—' : c.paye ? '<span class="badge b-ok">Payé</span>' : `<button class="btn btn-l btn-s" data-tri-paye="${c.id}">Marquer payé</button>`}</td><td><span class="badge ${c.statut === 'faite' ? 'b-ok' : c.statut === 'annulee' ? 'b-annulee' : 'b-nouvelle'}">${COURSE_ST[c.statut]}</span></td><td class="num"><button class="btn btn-l btn-s" data-tri-course="${c.id}">Modifier</button> <button class="btn btn-r btn-s" data-tri-sup="course:${c.id}">Supprimer</button></td></tr>`).join('') : '<tr><td colspan="8" class="muted">Aucune course ce mois-ci.</td></tr>'}
+    </table></div></div>
+    <div class="card panel" style="margin-top:16px"><h2>Dépenses de ${esc(nomMois)}</h2><div class="tw"><table><tr><th>Date</th><th>Nature</th><th>Note</th><th class="num">Montant</th><th></th></tr>
+    ${md.length ? md.map(d => `<tr><td>${dateFr(d.date_depense)}</td><td>${esc(DEP_CATS[d.categorie])}</td><td>${esc(d.note || '')}</td><td class="num">${gnf(d.montant)}</td><td class="num"><button class="btn btn-l btn-s" data-tri-dep="${d.id}">Modifier</button> <button class="btn btn-r btn-s" data-tri-sup="dep:${d.id}">Supprimer</button></td></tr>`).join('') : '<tr><td colspan="5" class="muted">Aucune dépense ce mois-ci.</td></tr>'}
+    </table></div></div>
+    <div class="card panel" style="margin-top:16px"><div class="head" style="margin:0"><h2>Forfaits de livraison par zone</h2><button class="btn btn-o btn-s" data-tri-zone="">+ Nouvelle zone</button></div><div class="tw"><table><tr><th>Zone</th><th class="num">Forfait payé par le client</th><th></th></tr>
+    ${zones.map(z => `<tr><td><b>${esc(z.nom)}</b></td><td class="num">${gnf(z.tarif)}</td><td class="num"><button class="btn btn-l btn-s" data-tri-zone="${z.id}">Modifier</button> <button class="btn btn-r btn-s" data-tri-sup="zone:${z.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucune zone. Ajoutez vos zones (quartiers, villages) et leur forfait : il se remplit tout seul dans chaque nouvelle course.</td></tr>'}
+    </table></div></div>`;
+};
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'triMois') { S.triMois = e.target.value || auj().slice(0, 7); afficher(); }
+  if (e.target.id === 'cZone') { const o = e.target.selectedOptions[0]; if (o && o.dataset.t) $('#cMontant').value = o.dataset.t; }
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-tri-veh],[data-tri-course],[data-tri-dep],[data-tri-zone],[data-tri-sup],[data-tri-paye]'); if (!b || !estAdmin()) return;
+  const x = b.dataset, t = S.tri || {}, rech = async () => { await afficher(); };
+  try {
+    if ('triVeh' in x) {
+      const w = t.veh || {};
+      return dialogue(w.id ? 'Fiche du tricycle' : 'Enregistrer le tricycle', `
+        <div class="field"><label for="tNom">Nom *</label><input id="tNom" value="${esc(w.nom || 'Tricycle DENOYERS')}"></div>
+        <div class="row"><div class="field"><label for="tImm">Immatriculation</label><input id="tImm" value="${esc(w.immatriculation || '')}"></div>
+        <div class="field"><label for="tDate">Date d'achat</label><input id="tDate" type="date" value="${esc(w.date_achat || '')}"></div></div>
+        <div class="field"><label for="tPrix">Prix d'achat (GNF)</label><input id="tPrix" type="number" min="0" step="1" value="${w.prix_achat || ''}"></div>`, async () => {
+        const row = { nom: val('tNom'), immatriculation: val('tImm') || null, date_achat: val('tDate') || null, prix_achat: Math.round(Number(val('tPrix')) || 0) };
+        if (!row.nom) throw new Error('Le nom est obligatoire.');
+        if (w.id) await q(sb.from('vehicules').update(row).eq('id', w.id)); else await q(sb.from('vehicules').insert(row));
+        toast('Tricycle enregistré'); rech();
+      });
+    }
+    if (!t.veh) return toast("Enregistrez d'abord le tricycle", 1);
+    if (x.triCourse !== undefined) {
+      const c = (t.cs || []).find(y => String(y.id) === x.triCourse) || { type: 'denoyers', statut: 'faite', date_course: auj(), paye: false, montant: '' };
+      return dialogue(c.id ? 'Modifier la course' : 'Nouvelle course', `
+        <div class="row"><div class="field"><label for="cDate">Date</label><input id="cDate" type="date" value="${esc(c.date_course)}"></div>
+        <div class="field"><label for="cType">Pour qui ?</label><select id="cType"><option value="denoyers" ${c.type === 'denoyers' ? 'selected' : ''}>Livraison DENOYERS</option><option value="externe" ${c.type === 'externe' ? 'selected' : ''}>Client extérieur (eau, bois, sacs…)</option></select></div></div>
+        <div class="row"><div class="field"><label for="cNom">Client</label><input id="cNom" value="${esc(c.client_nom || '')}"></div>
+        <div class="field"><label for="cTel">Téléphone</label><input id="cTel" value="${esc(c.client_tel || '')}"></div></div>
+        <div class="field"><label for="cDesc">Ce qui est transporté</label><input id="cDesc" value="${esc(c.description || '')}" placeholder="Ex. : 20 sacs de ciment, bidons d'eau, bois…"></div>
+        <div class="row"><div class="field"><label for="cZone">Zone (forfait)</label><select id="cZone"><option value="">Autre / hors zone</option>${(t.zones || []).filter(z => z.actif || z.nom === c.zone_nom).map(z => `<option value="${esc(z.nom)}" data-t="${z.tarif}" ${z.nom === c.zone_nom ? 'selected' : ''}>${esc(z.nom)} · ${gnf(z.tarif)}</option>`).join('')}</select></div>
+        <div class="field"><label for="cMontant">Montant payé par le client (GNF) *</label><input id="cMontant" type="number" min="0" step="1" value="${c.montant}"></div></div>
+        <div class="row"><div class="field"><label for="cStatut">État</label><select id="cStatut">${Object.entries(COURSE_ST).map(([k, l]) => `<option value="${k}" ${k === c.statut ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:24px"><input type="checkbox" id="cPaye" ${c.paye ? 'checked' : ''}> Déjà payé</label></div>`, async () => {
+        const row = { vehicule_id: t.veh.id, date_course: val('cDate') || auj(), type: val('cType'), client_nom: val('cNom') || null, client_tel: val('cTel') || null, description: val('cDesc') || null, zone_nom: val('cZone') || null, montant: Math.round(Number(val('cMontant'))), statut: val('cStatut'), paye: $('#cPaye').checked };
+        if (!(row.montant >= 0)) throw new Error('Indiquez le montant payé par le client (0 si gratuit).');
+        if (c.id) await q(sb.from('livraisons').update(row).eq('id', c.id)); else await q(sb.from('livraisons').insert(row));
+        toast('Course enregistrée'); rech();
+      }, c.id ? 'Enregistrer' : 'Ajouter la course');
+    }
+    if (x.triDep !== undefined) {
+      const d = (t.dps || []).find(y => String(y.id) === x.triDep) || { categorie: 'carburant', date_depense: auj(), montant: '' };
+      return dialogue(d.id ? 'Modifier la dépense' : 'Nouvelle dépense', `
+        <div class="row"><div class="field"><label for="dDate">Date</label><input id="dDate" type="date" value="${esc(d.date_depense)}"></div>
+        <div class="field"><label for="dCat">Nature</label><select id="dCat">${Object.entries(DEP_CATS).map(([k, l]) => `<option value="${k}" ${k === d.categorie ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+        <div class="field"><label for="dMontant">Montant (GNF) *</label><input id="dMontant" type="number" min="0" step="1" value="${d.montant}"></div>
+        <div class="field"><label for="dNote">Note</label><input id="dNote" value="${esc(d.note || '')}" placeholder="Ex. : plein d'essence, pneu arrière…"></div>`, async () => {
+        const row = { vehicule_id: t.veh.id, date_depense: val('dDate') || auj(), categorie: val('dCat'), montant: Math.round(Number(val('dMontant'))), note: val('dNote') || null };
+        if (!(row.montant >= 0)) throw new Error('Indiquez le montant.');
+        if (d.id) await q(sb.from('depenses_vehicule').update(row).eq('id', d.id)); else await q(sb.from('depenses_vehicule').insert(row));
+        toast('Dépense enregistrée'); rech();
+      });
+    }
+    if (x.triZone !== undefined) {
+      const z = (t.zones || []).find(y => y.id === x.triZone) || { actif: true };
+      return dialogue(z.id ? 'Modifier la zone' : 'Nouvelle zone', `
+        <div class="field"><label for="zNom">Zone (quartier, village) *</label><input id="zNom" value="${esc(z.nom || '')}"></div>
+        <div class="field"><label for="zTarif">Forfait de livraison payé par le client (GNF) *</label><input id="zTarif" type="number" min="0" step="1" value="${z.tarif ?? ''}"></div>`, async () => {
+        const row = { nom: val('zNom'), tarif: Math.round(Number(val('zTarif'))), actif: true };
+        if (!row.nom || !(row.tarif >= 0)) throw new Error('Nom et forfait obligatoires.');
+        if (z.id) await q(sb.from('zones_livraison').update(row).eq('id', z.id)); else await q(sb.from('zones_livraison').insert(row));
+        toast('Zone enregistrée'); rech();
+      });
+    }
+    if (x.triPaye) { await q(sb.from('livraisons').update({ paye: true }).eq('id', x.triPaye)); toast('Course marquée payée'); return rech(); }
+    if (x.triSup) {
+      const [k, id] = x.triSup.split(':');
+      if (!confirm({ course: 'Supprimer cette course ?', dep: 'Supprimer cette dépense ?', zone: 'Supprimer cette zone ? Les courses déjà faites gardent leur montant.' }[k])) return;
+      await q(sb.from({ course: 'livraisons', dep: 'depenses_vehicule', zone: 'zones_livraison' }[k]).delete().eq('id', id)); toast('Supprimé'); return rech();
+    }
+  } catch (err) { toast(erreur(err), 1); }
+});
 
 /* ---------------- Suppressions (administrateur) ---------------- */
 async function supprimerArticles(ids) {
