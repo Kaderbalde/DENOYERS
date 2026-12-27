@@ -1066,7 +1066,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEv
   function jetons(t){
     return String(t)
      .replace(/\{prix:([^}]+)\}/g,function(_,id){var p=PRODUCTS.find(function(x){return x.id===id});return p?prixDe(p):'prix sur demande';})
-     .replace(/\{liste:([^}]+)\}/g,function(_,c){var l=PRODUCTS.filter(function(x){return x.cat===c});return l.length?l.map(function(p){return '• '+p.name+' : '+prixDe(p);}).join('\n'):'(bientôt disponible)';})
+     .replace(/\{liste:([^}:]+)(?::([^}]+))?\}/g,function(_,c,f){var ks=f?f.split('|').map(norm):null;var l=PRODUCTS.filter(function(x){return x.cat===c&&(!ks||ks.some(function(k){return norm(x.name).indexOf(k)>=0;}));});return l.length?l.map(function(p){return '• '+p.name+' : '+prixDe(p);}).join('\n'):'(bientôt disponible)';})
      .replace(/\{tel\}/g,cfg.phone||'').replace(/\{adresse\}/g,cfg.address||'').replace(/\{whatsapp\}/g,cfg.whatsapp||'').replace(/\{facebook\}/g,cfg.facebook||'');
   }
   var voixOn=false, synth=window.speechSynthesis;

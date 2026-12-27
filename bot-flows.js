@@ -6,6 +6,8 @@
        {prix:cim-sol-325}  prix actuel du produit (identifiant du produit)
        {liste:ciment}      liste des produits d'une catégorie avec leurs prix
                            (catégories : ciment, fer, peinture, tuyauterie, toiture, outillage)
+       {liste:peinture:vernis|huile}  même chose, mais seulement les produits dont le nom contient
+                           l'un de ces mots (séparés par |, sans tenir compte des accents)
        {tel} {adresse} {whatsapp}  coordonnées du fichier config.js
    - boutons : { label: 'Texte du bouton', to: 'nom_du_noeud' }
                { label: '...', wa: 'Message prérempli pour WhatsApp' }
@@ -31,6 +33,7 @@ window.BOT_FLOWS = {
         { label: 'Livraison', to: 'livraison' },
         { label: 'Passer une commande', to: 'commande' },
         { label: 'Gros achats et revendeurs', to: 'pro' },
+        { label: 'Nos magasins', to: 'magasins' },
         { label: 'Adresse et contact', to: 'contact' }
       ]
     },
@@ -48,16 +51,38 @@ window.BOT_FLOWS = {
     },
     p_ciment:     { texte: "Nos ciments :\n{liste:ciment}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autres produits', to: 'prix' }] },
     p_fer:        { texte: "Fer à béton :\n{liste:fer}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autres produits', to: 'prix' }] },
-    p_peinture:   { texte: "Peinture :\n{liste:peinture}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autres produits', to: 'prix' }] },
+    p_peinture: {
+      texte: "Peinture : quel type de produit cherchez-vous ?",
+      boutons: [
+        { label: 'Peinture à huile et vernis', to: 'p_huile' },
+        { label: 'Mastiques', to: 'p_mastique' },
+        { label: 'Fom et peinture lavable', to: 'p_fom' },
+        { label: 'Colorants, diluant, ocre', to: 'p_colorant' },
+        { label: 'Autres produits', to: 'prix' }
+      ]
+    },
+    p_huile:    { texte: "Peinture à huile et vernis :\n{liste:peinture:huile|vernis}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autre type de peinture', to: 'p_peinture' }] },
+    p_mastique: { texte: "Mastiques :\n{liste:peinture:mastique}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autre type de peinture', to: 'p_peinture' }] },
+    p_fom:      { texte: "Fom intérieur et peinture lavable :\n{liste:peinture:fom|lavable}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autre type de peinture', to: 'p_peinture' }] },
+    p_colorant: { texte: "Colorants, diluant et ocre :\n{liste:peinture:colorant|diluant|ocre}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autre type de peinture', to: 'p_peinture' }] },
     p_tuyauterie: { texte: "Tuyauterie :\n{liste:tuyauterie}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autres produits', to: 'prix' }] },
     p_toiture:    { texte: "Tôles et toiture :\n{liste:toiture}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autres produits', to: 'prix' }] },
     p_outillage:  { texte: "Outillage :\n{liste:outillage}", boutons: [{ label: 'Commander', to: 'commande' }, { label: 'Autres produits', to: 'prix' }] },
 
     livraison: {
-      texte: "Nous livrons sur chantier à Conakry et dans tout l'intérieur du pays. Vous choisissez la date de livraison au moment de la commande. Les frais et le délai dépendent de votre zone : l'équipe vous les confirme.",
+      texte: "Nous livrons sur votre chantier. Vous choisissez la date de livraison au moment de la commande et vous payez à la livraison. Les frais de livraison sont à la charge du client et dépendent de votre zone : l'équipe vous les confirme avant l'envoi.",
       boutons: [
         { label: 'Passer une commande', to: 'commande' },
         { label: 'Demander les frais de livraison', wa: 'Bonjour DENOYERS, quels sont les frais et le délai de livraison pour ma zone : ' },
+        { label: 'Retour au menu', to: 'accueil' }
+      ]
+    },
+
+    magasins: {
+      texte: "DENOYERS est présent à Télimélé avec deux magasins :\n• Leywendou, après le pont de l'abattoir : ciment, tôles, brouettes, peinture.\n• Barkéré.\nPassez nous voir, ou commandez en ligne.",
+      boutons: [
+        { label: 'Écrire sur WhatsApp', wa: 'Bonjour DENOYERS, j\'ai une question sur vos magasins.' },
+        { label: 'Passer une commande', to: 'commande' },
         { label: 'Retour au menu', to: 'accueil' }
       ]
     },
@@ -102,6 +127,10 @@ window.BOT_FLOWS = {
     { si: ['merci'], to: 'merci' },
     { si: ['ciment'], to: 'p_ciment' },
     { si: ['fer ', 'fer a beton', 'beton'], to: 'p_fer' },
+    { si: ['vernis', 'huile'], to: 'p_huile' },
+    { si: ['mastique', 'enduit'], to: 'p_mastique' },
+    { si: ['fom', 'lavable'], to: 'p_fom' },
+    { si: ['colorant', 'diluant', 'ocre', 'pigment'], to: 'p_colorant' },
     { si: ['peinture'], to: 'p_peinture' },
     { si: ['tuyau', 'plomberie', 'topaz', 'robinet'], to: 'p_tuyauterie' },
     { si: ['tole', 'toiture'], to: 'p_toiture' },
@@ -109,6 +138,7 @@ window.BOT_FLOWS = {
     { si: ['livr', 'transport'], to: 'livraison' },
     { si: ['command', 'acheter', 'panier'], to: 'commande' },
     { si: ['gros', 'revend', 'depot-vente', 'depot vente', 'fournisseur', 'partenaire'], to: 'pro' },
+    { si: ['magasin', 'boutique', 'telimele', 'barkere', 'leywendou'], to: 'magasins' },
     { si: ['adresse', 'ou etes', 'localisation', 'telephone', 'numero', 'contact', 'horaire', 'ouvert'], to: 'contact' },
     { si: ['stock', 'disponible', 'dispo'], to: 'stock' },
     { si: ['prix', 'combien', 'tarif', 'cout'], to: 'prix' }
