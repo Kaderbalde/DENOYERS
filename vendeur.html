@@ -763,7 +763,7 @@ VUES.produits = async v => {
     <div class="tw"><table><tr><th>Rayon</th><th class="num">Articles</th><th></th></tr>
     ${Object.entries(CATS).map(([k, t]) => { const n = S.produits.filter(p => p.categorie === k).length; return `<tr><td><b>${esc(t)}</b></td><td class="num">${n}</td><td class="num">${n ? `<button class="btn btn-r btn-s" data-sup-rayon="${k}">Supprimer le rayon</button>` : '<span class="muted small">vide : masqué sur le site</span>'}</td></tr>`; }).join('')}
     </table></div><p class="muted small">Supprimer un rayon supprime tous ses articles. Un rayon vide n'apparaît plus sur le site. Pour le remettre, créez un nouveau produit dans ce rayon.</p></div>`;
-const lignesProduits = () => { const f = S.pFiltre || { tri: 'rang', rayon: '', q: '', etat: '' }; const nq = norm(f.q);
+lignesProduits = () => { const f = S.pFiltre || { tri: 'rang', rayon: '', q: '', etat: '' }; const nq = norm(f.q);
   let l = S.produits.filter(p => (!f.rayon || p.categorie === f.rayon) && (!f.etat || (f.etat === 'visible' ? p.actif : f.etat === 'masque' ? !p.actif : f.etat === 'sansprix' ? p.prix == null : true)) && (!nq || norm(p.nom + ' ' + (p.marque || '') + ' ' + (p.description || '')).includes(nq)));
   const cmp = { rang: (a, b) => a.rang - b.rang, nom: (a, b) => a.nom.localeCompare(b.nom, 'fr'), prixc: (a, b) => (a.prix ?? Infinity) - (b.prix ?? Infinity), prixd: (a, b) => (b.prix ?? -1) - (a.prix ?? -1), rayon: (a, b) => (CATS[a.categorie] || a.categorie).localeCompare(CATS[b.categorie] || b.categorie, 'fr') || a.rang - b.rang, marque: (a, b) => (a.marque || 'zzz').localeCompare(b.marque || 'zzz', 'fr') || a.rang - b.rang }[f.tri] || ((a, b) => a.rang - b.rang);
   l = [...l].sort(cmp);
@@ -784,6 +784,7 @@ const lignesProduits = () => { const f = S.pFiltre || { tri: 'rang', rayon: '', 
 
 
 /* Tri et filtre des produits */
+let lignesProduits = () => '';
 function majProduits() {
   const f = S.pFiltre = { tri: $('#pTri').value, rayon: $('#pRayon').value, etat: $('#pEtat').value, q: $('#pQ').value };
   const h = lignesProduits(), m = h.match(/<!--(\d+)\/(\d+)-->$/);
