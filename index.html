@@ -793,7 +793,7 @@ function renderHome() {
 }
 let currentCat = 'all', query = '', currentBrand = '';
 function renderCatalogue() {
-  $('#filters').innerHTML = '<h3>Rayons</h3>' + [{ id: 'all', name: 'Tous les produits' }, ...CATS].map(c => {
+  $('#filters').innerHTML = '<h3>Rayons</h3>' + [{ id: 'all', name: 'Tous les produits' }, ...CATS.filter(c => PRODUCTS.some(p => p.cat === c.id))].map(c => {
     const n = c.id === 'all' ? PRODUCTS.length : PRODUCTS.filter(p => p.cat === c.id).length;
     return `<button type="button" class="${currentCat === c.id ? 'on' : ''}" data-cat="${c.id}">${esc(c.name)} <small>${n}</small></button>`;
   }).join('');

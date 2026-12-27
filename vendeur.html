@@ -738,7 +738,7 @@ VUES.magasins = async v => {
   S.magasins = await q(sb.from('magasins').select('*').order('nom'));
   v.innerHTML = `<div class="head"><h1>Magasins</h1><button class="btn btn-o" data-edit-mag="">+ Nouveau magasin</button></div>
     <div class="card panel"><div class="tw"><table><tr><th>Magasin</th><th>Adresse</th><th>Téléphone</th><th>WhatsApp</th><th>Vendeurs</th><th>État</th><th></th></tr>
-    ${S.magasins.map(m => `<tr><td><b>${esc(m.nom)}</b></td><td>${esc(m.adresse || '')}</td><td>${esc(m.telephone || '')}</td><td>${esc(m.whatsapp || '')}</td><td>${S.vendeurs.filter(x => x.magasin_id === m.id && x.actif).map(x => esc(x.nom)).join(', ') || '<span class="muted">aucun</span>'}</td><td><span class="badge ${m.actif ? 'b-ok' : 'b-annulee'}">${m.actif ? 'Ouvert' : 'Fermé'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-mag="${m.id}">Modifier</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Aucun magasin. Créez le premier.</td></tr>'}
+    ${S.magasins.map(m => `<tr><td><b>${esc(m.nom)}</b></td><td>${esc(m.adresse || '')}</td><td>${esc(m.telephone || '')}</td><td>${esc(m.whatsapp || '')}</td><td>${S.vendeurs.filter(x => x.magasin_id === m.id && x.actif).map(x => esc(x.nom)).join(', ') || '<span class="muted">aucun</span>'}</td><td><span class="badge ${m.actif ? 'b-ok' : 'b-annulee'}">${m.actif ? 'Ouvert' : 'Fermé'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-mag="${m.id}">Modifier</button> <button class="btn btn-r btn-s" data-sup-mag="${m.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Aucun magasin. Créez le premier.</td></tr>'}
     </table></div></div>`;
 };
 
@@ -746,9 +746,9 @@ VUES.vendeurs = async v => {
   S.vendeurs = await q(sb.from('profils').select('*').order('nom'));
   v.innerHTML = `<div class="head"><h1>Vendeurs & accès</h1><button class="btn btn-o" data-new-vendeur>+ Créer un vendeur</button></div>
     <div class="card panel"><div class="tw"><table><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Rôle</th><th>Magasin</th><th>Accès</th><th></th></tr>
-    ${S.vendeurs.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td>${esc(p.email || '')}</td><td>${esc(p.telephone || '')}</td><td>${p.role === 'admin' ? 'Administrateur' : 'Vendeur'}</td><td>${p.role === 'admin' ? '<span class="muted">Tous</span>' : esc(p.magasin_id ? nomMagasin(p.magasin_id) : 'Aucun')}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Actif' : 'Désactivé'}</span></td><td class="num">${p.id === S.user.id ? '<span class="muted small">vous</span>' : `<button class="btn btn-l btn-s" data-edit-vendeur="${p.id}">Modifier</button>`}</td></tr>`).join('')}
+    ${S.vendeurs.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td>${esc(p.email || '')}</td><td>${esc(p.telephone || '')}</td><td>${p.role === 'admin' ? 'Administrateur' : 'Vendeur'}</td><td>${p.role === 'admin' ? '<span class="muted">Tous</span>' : esc(p.magasin_id ? nomMagasin(p.magasin_id) : 'Aucun')}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Actif' : 'Désactivé'}</span></td><td class="num">${p.id === S.user.id ? '<span class="muted small">vous</span>' : `<button class="btn btn-l btn-s" data-edit-vendeur="${p.id}">Modifier</button> <button class="btn btn-r btn-s" data-sup-vendeur="${p.id}">Supprimer</button>`}</td></tr>`).join('')}
     </table></div></div>
-    <p class="muted small">Un vendeur désactivé ne peut plus se connecter à l'espace gestion. Son historique de ventes est conservé.</p>`;
+    <p class="muted small">Un vendeur désactivé ne peut plus se connecter à l'espace gestion. Un vendeur supprimé perd son compte pour toujours ; son historique de ventes est conservé.</p>`;
 };
 
 VUES.produits = async v => {
@@ -758,11 +758,15 @@ VUES.produits = async v => {
     <div class="tw"><table><tr><th>Marque</th><th>Usine (localité)</th><th class="num">Produits</th><th>Sur le site</th><th></th></tr>
     ${S.marques.map(m => `<tr><td><span class="badge b-marque">${esc(m.nom)}</span></td><td>${esc(m.localite || '—')}${m.description ? `<br><span class="muted small">${esc(m.description)}</span>` : ''}</td><td class="num">${S.produits.filter(p => p.marque === m.nom).length}</td><td><span class="badge ${m.actif ? 'b-ok' : 'b-annulee'}">${m.actif ? 'Visible' : 'Masquée'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-marque="${esc(m.nom)}">Modifier</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucune marque. Exécutez usines.sql dans Supabase.</td></tr>'}
     </table></div></div>`;
+  const panneauRayons = `<div class="card panel" style="margin-top:16px"><div class="head" style="margin:0"><h2>Rayons</h2></div>
+    <div class="tw"><table><tr><th>Rayon</th><th class="num">Articles</th><th></th></tr>
+    ${Object.entries(CATS).map(([k, t]) => { const n = S.produits.filter(p => p.categorie === k).length; return `<tr><td><b>${esc(t)}</b></td><td class="num">${n}</td><td class="num">${n ? `<button class="btn btn-r btn-s" data-sup-rayon="${k}">Supprimer le rayon</button>` : '<span class="muted small">vide : masqué sur le site</span>'}</td></tr>`; }).join('')}
+    </table></div><p class="muted small">Supprimer un rayon supprime tous ses articles. Un rayon vide n'apparaît plus sur le site. Pour le remettre, créez un nouveau produit dans ce rayon.</p></div>`;
   v.innerHTML = `<div class="head"><h1>Produits & prix</h1><button class="btn btn-o" data-edit-prod="">+ Nouveau produit</button></div>
     <p class="muted small" style="margin-top:-8px">Les prix modifiés ici s'affichent immédiatement sur le site. Laissez le prix vide pour « Prix sur demande ». Le prix de gros s'applique automatiquement (site, panier et comptoir) dès la quantité minimale.</p>
     <div class="card panel"><div class="tw"><table><tr><th>Ordre</th><th>Produit</th><th>Marque</th><th>Rayon</th><th class="num">Prix détail</th><th class="num">Prix de gros</th><th>Unité</th><th>Sur le site</th><th></th></tr>
-    ${S.produits.map(p => `<tr><td>${p.rang}</td><td><b>${esc(p.nom)}</b><br><span class="muted small">${esc(p.description || '')}</span></td><td>${p.marque ? `<span class="badge b-marque">${esc(p.marque)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(CATS[p.categorie] || p.categorie)}</td><td class="num">${p.prix != null ? gnf(p.prix) : '<span class="muted">sur demande</span>'}</td><td class="num">${p.prix_gros != null && p.gros_min ? `${gnf(p.prix_gros)}<br><span class="muted small">dès ${qte(p.gros_min)} ${esc(p.unite)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(p.unite)}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Visible' : 'Masqué'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-prod="${p.id}">Modifier</button></td></tr>`).join('')}
-    </table></div></div>${panneauMarques}`;
+    ${S.produits.map(p => `<tr><td>${p.rang}</td><td><b>${esc(p.nom)}</b><br><span class="muted small">${esc(p.description || '')}</span></td><td>${p.marque ? `<span class="badge b-marque">${esc(p.marque)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(CATS[p.categorie] || p.categorie)}</td><td class="num">${p.prix != null ? gnf(p.prix) : '<span class="muted">sur demande</span>'}</td><td class="num">${p.prix_gros != null && p.gros_min ? `${gnf(p.prix_gros)}<br><span class="muted small">dès ${qte(p.gros_min)} ${esc(p.unite)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(p.unite)}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Visible' : 'Masqué'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-prod="${p.id}">Modifier</button>${p.prix != null || p.prix_gros != null ? ` <button class="btn btn-l btn-s" data-eff-prix="${p.id}">Effacer le prix</button>` : ''} <button class="btn btn-r btn-s" data-sup-prod="${p.id}">Supprimer</button></td></tr>`).join('')}
+    </table></div></div>${panneauRayons}${panneauMarques}`;
 };
 
 
@@ -995,6 +999,56 @@ document.addEventListener('click', async e => {
       toast(d.programmee ? 'Publication programmée sur Facebook' : 'Publié sur Facebook'); afficher();
     } catch (err) { toast(erreur(err), 1); b.disabled = false; afficher(); }
   }
+});
+
+
+/* ---------------- Suppressions (administrateur) ---------------- */
+async function supprimerArticles(ids) {
+  let s = 0, m = 0;
+  for (const id of ids) {
+    const { error } = await sb.from('produits').delete().eq('id', id);
+    if (!error) { s++; continue; }
+    if (error.code === '23503' || /foreign key|violates/i.test(error.message || '')) { await q(sb.from('produits').update({ actif: false }).eq('id', id)); m++; } else throw error;
+  }
+  return { s, m };
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sup-mag],[data-sup-vendeur],[data-sup-prod],[data-eff-prix],[data-sup-rayon]'); if (!b || !estAdmin()) return;
+  const x = b.dataset; b.disabled = true;
+  try {
+    if (x.supMag) {
+      const m = S.magasins.find(y => y.id === x.supMag); if (!m) return;
+      const t = prompt('SUPPRIMER le magasin « ' + m.nom + ' » ?\n\nSon stock, ses mouvements et son historique de ventes seront effacés pour toujours.\nPour seulement le fermer, utilisez « Modifier » et décochez « Magasin ouvert ».\n\nPour confirmer, retapez le nom du magasin :');
+      if (t === null) return; if (t.trim().toLowerCase() !== m.nom.trim().toLowerCase()) throw new Error('Nom incorrect : suppression annulée.');
+      await q(sb.from('magasins').delete().eq('id', m.id));
+      S.magasins = await q(sb.from('magasins').select('*').order('nom')); S.vendeurs = await q(sb.from('profils').select('*').order('nom'));
+      if (S.mag === m.id) { S.mag = ''; } rendreMagasin(); toast('Magasin supprimé'); afficher();
+    } else if (x.supVendeur) {
+      const p = S.vendeurs.find(y => y.id === x.supVendeur); if (!p) return;
+      if (!confirm('Supprimer le compte de ' + p.nom + ' ?\n\nIl ne pourra plus jamais se connecter. Son historique de ventes est conservé.\nPour seulement bloquer l\'accès, utilisez « Modifier » et décochez « Accès actif ».')) return;
+      const { data } = await sb.auth.getSession();
+      const r = await fetch('/api/admin-supprimer-vendeur', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + data.session.access_token }, body: JSON.stringify({ id: p.id }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.erreur || 'Suppression impossible');
+      S.vendeurs = await q(sb.from('profils').select('*').order('nom')); toast('Vendeur supprimé'); afficher();
+    } else if (x.supProd) {
+      const p = S.produits.find(y => y.id === x.supProd); if (!p) return;
+      if (!confirm('Supprimer l\'article « ' + p.nom + ' » ?\n\nSon stock dans tous les magasins est effacé.\nS\'il a déjà été vendu, il sera seulement masqué du site (l\'historique est conservé).')) return;
+      const r = await supprimerArticles([p.id]);
+      S.produits = await q(sb.from('produits').select('*').order('rang')); toast(r.s ? 'Article supprimé' : 'Article déjà vendu : masqué du site, historique conservé'); afficher();
+    } else if (x.effPrix) {
+      const p = S.produits.find(y => y.id === x.effPrix); if (!p) return;
+      if (!confirm('Effacer le prix de « ' + p.nom + ' » ?\n\nLe site affichera « Prix sur demande ».')) return;
+      await q(sb.from('produits').update({ prix: null, prix_gros: null, gros_min: null }).eq('id', p.id));
+      S.produits = await q(sb.from('produits').select('*').order('rang')); toast('Prix effacé'); afficher();
+    } else if (x.supRayon) {
+      const nom = CATS[x.supRayon] || x.supRayon, l = S.produits.filter(y => y.categorie === x.supRayon);
+      const t = prompt('SUPPRIMER le rayon « ' + nom + ' » ?\n\nLes ' + l.length + ' articles du rayon sont supprimés (ceux déjà vendus sont seulement masqués), avec leur stock.\n\nPour confirmer, retapez le nom du rayon :');
+      if (t === null) return; if (t.trim().toLowerCase() !== nom.trim().toLowerCase()) throw new Error('Nom incorrect : suppression annulée.');
+      const r = await supprimerArticles(l.map(y => y.id));
+      S.produits = await q(sb.from('produits').select('*').order('rang')); toast('Rayon vidé : ' + r.s + ' supprimé(s)' + (r.m ? ', ' + r.m + ' masqué(s)' : '')); afficher();
+    }
+  } catch (err) { toast(erreur(err), 1); }
+  b.disabled = false;
 });
 
 /* ---------------- Fenêtres de saisie ---------------- */
