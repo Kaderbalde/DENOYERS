@@ -205,6 +205,7 @@ const CFG = window.DENOYERS_CONFIG || {};
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const gnf = n => (Math.round(Number(n) || 0)).toLocaleString('fr-FR').replace(/[  ]/g, ' ') + ' GNF';
 const qte = n => (Number(n) || 0).toLocaleString('fr-FR').replace(/[  ]/g, ' ');
 const dt = d => new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -762,13 +763,35 @@ VUES.produits = async v => {
     <div class="tw"><table><tr><th>Rayon</th><th class="num">Articles</th><th></th></tr>
     ${Object.entries(CATS).map(([k, t]) => { const n = S.produits.filter(p => p.categorie === k).length; return `<tr><td><b>${esc(t)}</b></td><td class="num">${n}</td><td class="num">${n ? `<button class="btn btn-r btn-s" data-sup-rayon="${k}">Supprimer le rayon</button>` : '<span class="muted small">vide : masqué sur le site</span>'}</td></tr>`; }).join('')}
     </table></div><p class="muted small">Supprimer un rayon supprime tous ses articles. Un rayon vide n'apparaît plus sur le site. Pour le remettre, créez un nouveau produit dans ce rayon.</p></div>`;
+const lignesProduits = () => { const f = S.pFiltre || { tri: 'rang', rayon: '', q: '', etat: '' }; const nq = norm(f.q);
+  let l = S.produits.filter(p => (!f.rayon || p.categorie === f.rayon) && (!f.etat || (f.etat === 'visible' ? p.actif : f.etat === 'masque' ? !p.actif : f.etat === 'sansprix' ? p.prix == null : true)) && (!nq || norm(p.nom + ' ' + (p.marque || '') + ' ' + (p.description || '')).includes(nq)));
+  const cmp = { rang: (a, b) => a.rang - b.rang, nom: (a, b) => a.nom.localeCompare(b.nom, 'fr'), prixc: (a, b) => (a.prix ?? Infinity) - (b.prix ?? Infinity), prixd: (a, b) => (b.prix ?? -1) - (a.prix ?? -1), rayon: (a, b) => (CATS[a.categorie] || a.categorie).localeCompare(CATS[b.categorie] || b.categorie, 'fr') || a.rang - b.rang, marque: (a, b) => (a.marque || 'zzz').localeCompare(b.marque || 'zzz', 'fr') || a.rang - b.rang }[f.tri] || ((a, b) => a.rang - b.rang);
+  l = [...l].sort(cmp);
+  return (l.length ? l.map(p => `<tr><td>${p.rang}</td><td><b>${esc(p.nom)}</b><br><span class="muted small">${esc(p.description || '')}</span></td><td>${p.marque ? `<span class="badge b-marque">${esc(p.marque)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(CATS[p.categorie] || p.categorie)}</td><td class="num">${p.prix != null ? gnf(p.prix) : '<span class="muted">sur demande</span>'}</td><td class="num">${p.prix_gros != null && p.gros_min ? `${gnf(p.prix_gros)}<br><span class="muted small">dès ${qte(p.gros_min)} ${esc(p.unite)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(p.unite)}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Visible' : 'Masqué'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-prod="${p.id}">Modifier</button>${p.prix != null || p.prix_gros != null ? ` <button class="btn btn-l btn-s" data-eff-prix="${p.id}">Effacer le prix</button>` : ''} <button class="btn btn-r btn-s" data-sup-prod="${p.id}">Supprimer</button></td></tr>`).join('') : '<tr><td colspan="9" class="muted">Aucun produit ne correspond.</td></tr>') + '<!--' + l.length + '/' + S.produits.length + '-->'; };
   v.innerHTML = `<div class="head"><h1>Produits & prix</h1><button class="btn btn-o" data-edit-prod="">+ Nouveau produit</button></div>
     <p class="muted small" style="margin-top:-8px">Les prix modifiés ici s'affichent immédiatement sur le site. Laissez le prix vide pour « Prix sur demande ». Le prix de gros s'applique automatiquement (site, panier et comptoir) dès la quantité minimale.</p>
+    <div class="card panel" style="margin-bottom:14px"><div class="row" style="align-items:flex-end;flex-wrap:wrap">
+      <div class="field"><label for="pQ">Rechercher</label><input id="pQ" type="search" placeholder="Nom, marque…" value="${esc((S.pFiltre || {}).q || '')}"></div>
+      <div class="field"><label for="pTri">Trier par</label><select id="pTri">${[['rang', 'Ordre d\'affichage'], ['nom', 'Nom (A → Z)'], ['prixc', 'Prix croissant'], ['prixd', 'Prix décroissant'], ['rayon', 'Rayon'], ['marque', 'Marque']].map(([k, t]) => `<option value="${k}" ${((S.pFiltre || {}).tri || 'rang') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label for="pRayon">Rayon</label><select id="pRayon"><option value="">Tous les rayons</option>${Object.entries(CATS).map(([k, t]) => `<option value="${k}" ${(S.pFiltre || {}).rayon === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <div class="field"><label for="pEtat">Afficher</label><select id="pEtat">${[['', 'Tous'], ['visible', 'Visibles sur le site'], ['masque', 'Masqués'], ['sansprix', 'Sans prix']].map(([k, t]) => `<option value="${k}" ${((S.pFiltre || {}).etat || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    </div><p class="muted small" id="pCompte" style="margin:6px 0 0"></p></div>
     <div class="card panel"><div class="tw"><table><tr><th>Ordre</th><th>Produit</th><th>Marque</th><th>Rayon</th><th class="num">Prix détail</th><th class="num">Prix de gros</th><th>Unité</th><th>Sur le site</th><th></th></tr>
-    ${S.produits.map(p => `<tr><td>${p.rang}</td><td><b>${esc(p.nom)}</b><br><span class="muted small">${esc(p.description || '')}</span></td><td>${p.marque ? `<span class="badge b-marque">${esc(p.marque)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(CATS[p.categorie] || p.categorie)}</td><td class="num">${p.prix != null ? gnf(p.prix) : '<span class="muted">sur demande</span>'}</td><td class="num">${p.prix_gros != null && p.gros_min ? `${gnf(p.prix_gros)}<br><span class="muted small">dès ${qte(p.gros_min)} ${esc(p.unite)}</span>` : '<span class="muted">—</span>'}</td><td>${esc(p.unite)}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Visible' : 'Masqué'}</span></td><td class="num"><button class="btn btn-l btn-s" data-edit-prod="${p.id}">Modifier</button>${p.prix != null || p.prix_gros != null ? ` <button class="btn btn-l btn-s" data-eff-prix="${p.id}">Effacer le prix</button>` : ''} <button class="btn btn-r btn-s" data-sup-prod="${p.id}">Supprimer</button></td></tr>`).join('')}
+    <tbody id="prodRows">${lignesProduits()}</tbody>
     </table></div></div>${panneauRayons}${panneauMarques}`;
+  majProduits();
 };
 
+
+/* Tri et filtre des produits */
+function majProduits() {
+  const f = S.pFiltre = { tri: $('#pTri').value, rayon: $('#pRayon').value, etat: $('#pEtat').value, q: $('#pQ').value };
+  const h = lignesProduits(), m = h.match(/<!--(\d+)\/(\d+)-->$/);
+  $('#prodRows').innerHTML = h.replace(/<!--.*-->$/, '');
+  $('#pCompte').textContent = m ? m[1] + ' produit(s) affiché(s) sur ' + m[2] : '';
+}
+document.addEventListener('change', e => { if (e.target.closest('#pTri,#pRayon,#pEtat')) majProduits(); });
+document.addEventListener('input', e => { if (e.target.id === 'pQ') majProduits(); });
 
 /* Tableau de bord, clients et fidélité */
 document.addEventListener('click', async e => {
