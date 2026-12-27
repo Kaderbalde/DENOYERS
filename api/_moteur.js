@@ -37,7 +37,7 @@ const lienWa = t => 'https://wa.me/' + env('DENOYERS_WHATSAPP').replace(/\D/g, '
 function jetons(t, prods) {
   return String(t)
     .replace(/\{prix:([^}]+)\}/g, (_, id) => { const p = prods.find(x => x.id === id); return p ? prixDe(p) : 'prix sur demande'; })
-    .replace(/\{liste:([^}]+)\}/g, (_, c) => { const l = prods.filter(x => x.categorie === c); return l.length ? l.map(p => '• ' + p.nom + ' : ' + prixDe(p)).join('\n') : '(bientôt disponible)'; })
+    .replace(/\{liste:([^}:]+)(?::([^}]+))?\}/g, (_, c, f) => { const ks = f ? f.split('|').map(norm) : null; const l = prods.filter(x => x.categorie === c && (!ks || ks.some(k => norm(x.nom).includes(k)))); return l.length ? l.map(p => '• ' + p.nom + ' : ' + prixDe(p)).join('\n') : '(bientôt disponible)'; })
     .replace(/\{tel\}/g, env('DENOYERS_TEL')).replace(/\{adresse\}/g, env('DENOYERS_ADRESSE'))
     .replace(/\{whatsapp\}/g, env('DENOYERS_WHATSAPP')).replace(/\{facebook\}/g, env('DENOYERS_FACEBOOK'));
 }
@@ -79,7 +79,7 @@ async function repondre(texte) {
   const pp = produitProche(q, prods), p = pp && pp.p;
   if (p && (pp.sc >= 2 || !m)) {
     const gros = p.prix_gros && p.gros_min ? '\nPrix de gros : ' + fmt(p.prix_gros) + ' dès ' + p.gros_min + '.' : '';
-    return Object.assign(rendreBoutons(p.nom + ' : ' + prixDe(p) + gros + '\nLa disponibilité est confirmée par l\'équipe.', [{ label: 'Commander', to: 'commande' }, { label: 'Autres produits', to: 'prix' }], prods), { escalade: false });
+    return Object.assign(rendreBoutons(p.nom + ' : ' + prixDe(p) + gros + '\nPrix valables à Télimélé, autres villes sur demande.\nLa disponibilité est confirmée par l\'équipe.', [{ label: 'Commander', to: 'commande' }, { label: 'Autres produits', to: 'prix' }], prods), { escalade: false });
   }
   if (m) return Object.assign(rendreNoeud(m.to, prods), { escalade: false });
   const r = rendreBoutons((F.repli || 'Je n\'ai pas compris.') + '\nUn conseiller va aussi voir votre message.', F.repliBoutons, prods);
