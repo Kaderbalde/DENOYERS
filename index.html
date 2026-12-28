@@ -1006,6 +1006,51 @@ renderHome(); renderPacks(); renderZones(); refreshCart(); route();
 let SB = null, MAGASINS = [];
 const ILL_CAT = { ciment: 'ciment', fer: 'fer', peinture: 'peinture', tuyauterie: 'tuyau', toiture: 'tole', outillage: 'outil' };
 const TINT_CAT = { ciment: '#E7E5E4', fer: '#D6D3D1', peinture: '#E0F2FE', tuyauterie: '#E2E8F0', toiture: '#E5E7EB', outillage: '#E7E5E4' };
+/* Image du produit choisie d'après son nom (sinon, image du rayon) */
+const SVG0 = '<svg aria-hidden="true" width="96" height="80" viewBox="0 0 120 100">', SVG1 = '</svg>';
+const IMG_SEAU = (c, b) => SVG0 + '<path d="M36 26 Q60 8 84 26" stroke="#57534E" stroke-width="4" fill="none"/><path d="M30 30 H90 L84 90 H36 Z" fill="' + c + '" stroke="#A8A29E" stroke-width="3" stroke-linejoin="round"/><rect x="30" y="26" width="60" height="9" rx="3" fill="#94A3B8"/><rect x="36" y="48" width="48" height="24" rx="4" fill="' + b + '"/>' + SVG1;
+const IMG_BOITE = c => SVG0 + '<path d="M42 20 Q60 4 78 20" stroke="#57534E" stroke-width="3" fill="none"/><rect x="32" y="26" width="56" height="62" rx="6" fill="#CBD5E1" stroke="#94A3B8" stroke-width="3"/><ellipse cx="60" cy="26" rx="28" ry="7" fill="#94A3B8"/><rect x="32" y="44" width="56" height="26" fill="' + c + '"/>' + SVG1;
+const IMG_FLACON = c => SVG0 + '<rect x="48" y="8" width="24" height="12" rx="3" fill="#57534E"/><path d="M44 20 H76 V86 Q76 92 70 92 H50 Q44 92 44 86 Z" fill="' + c + '" stroke="#A8A29E" stroke-width="3"/><rect x="44" y="46" width="32" height="20" fill="#fff" opacity=".85"/>' + SVG1;
+const IMG_SAC = c => SVG0 + '<path d="M30 22 Q60 10 90 22 L96 88 Q60 96 24 88 Z" fill="' + c + '"/><rect x="38" y="46" width="44" height="22" rx="4" fill="#fff" opacity=".85"/><rect x="38" y="46" width="44" height="6" fill="#FF7A00"/>' + SVG1;
+const IMG_TOLE = c => SVG0 + '<path d="M18 82 L36 24 H104 L86 82 Z" fill="' + c + '" stroke="#94A3B8" stroke-width="3" stroke-linejoin="round"/><g stroke="#fff" stroke-opacity=".55" stroke-width="3"><path d="M34 82 L52 24"/><path d="M50 82 L68 24"/><path d="M66 82 L84 24"/></g>' + SVG1;
+const IMG_FAITIERE = c => SVG0 + '<path d="M12 70 Q60 14 108 70 L108 84 Q60 30 12 84 Z" fill="' + c + '" stroke="#94A3B8" stroke-width="3" stroke-linejoin="round"/>' + SVG1;
+const IMG_PINCEAU = (w, c) => SVG0 + '<g transform="rotate(35 60 50)"><rect x="54" y="6" width="12" height="42" rx="6" fill="#FF7A00"/><rect x="48" y="46" width="24" height="16" fill="#94A3B8"/><path d="M' + (60 - w / 2) + ' 62 H' + (60 + w / 2) + ' L' + (58 + w / 2) + ' 92 H' + (62 - w / 2) + ' Z" fill="' + c + '"/></g>' + SVG1;
+const IMG_ROULEAU = w => SVG0 + '<rect x="' + (60 - w / 2) + '" y="20" width="' + w + '" height="26" rx="9" fill="#E2E8F0" stroke="#94A3B8" stroke-width="3"/><path d="M' + (60 + w / 2) + ' 33 H104 V60 H62 V72" stroke="#57534E" stroke-width="4" fill="none" stroke-linejoin="round"/><rect x="55" y="70" width="14" height="24" rx="5" fill="#FF7A00"/>' + SVG1;
+const IMG_FIXE = {
+  pointes: SVG0 + '<g fill="#78716C"><rect x="33" y="18" width="4" height="62"/><path d="M33 80 H37 L35 92 Z"/><rect x="58" y="34" width="4" height="46"/><path d="M58 80 H62 L60 90 Z"/><rect x="83" y="26" width="4" height="54"/><path d="M83 80 H87 L85 91 Z"/></g><rect x="26" y="12" width="18" height="7" rx="3" fill="#57534E"/><rect x="51" y="28" width="18" height="7" rx="3" fill="#FF7A00"/><rect x="76" y="20" width="18" height="7" rx="3" fill="#57534E"/>' + SVG1,
+  serrure: SVG0 + '<rect x="16" y="20" width="58" height="60" rx="8" fill="#94A3B8" stroke="#64748B" stroke-width="3"/><circle cx="45" cy="44" r="8" fill="#334155"/><rect x="42" y="48" width="6" height="14" rx="2" fill="#334155"/><g fill="#E2E8F0"><circle cx="26" cy="30" r="2.5"/><circle cx="64" cy="30" r="2.5"/><circle cx="26" cy="70" r="2.5"/><circle cx="64" cy="70" r="2.5"/></g><g stroke="#FF7A00" stroke-width="5" stroke-linecap="round" fill="none"><circle cx="96" cy="30" r="9"/><path d="M96 39 V82 M96 62 H106 M96 72 H104"/></g>' + SVG1,
+  papier: SVG0 + '<rect x="34" y="12" width="64" height="72" rx="4" fill="#15803D"/><rect x="24" y="20" width="64" height="72" rx="4" fill="#16A34A"/><g fill="#86EFAC"><circle cx="40" cy="36" r="2"/><circle cx="58" cy="44" r="2"/><circle cx="74" cy="34" r="2"/><circle cx="46" cy="60" r="2"/><circle cx="66" cy="68" r="2"/><circle cx="36" cy="78" r="2"/><circle cx="76" cy="82" r="2"/></g>' + SVG1,
+  brouette: SVG0 + '<path d="M18 36 H88 L74 68 H34 Z" fill="#FF7A00"/><path d="M88 40 L112 30 M34 68 L26 92 M70 68 L78 92" stroke="#57534E" stroke-width="5" stroke-linecap="round"/><circle cx="56" cy="82" r="12" fill="#111827"/><circle cx="56" cy="82" r="5" fill="#D1D5DB"/>' + SVG1
+};
+const COUL_NOM = { rouge: ['#DC2626', '#FEE2E2'], vert: ['#16A34A', '#DCFCE7'], jaune: ['#FACC15', '#FEF9C3'], bleu: ['#2563EB', '#DBEAFE'], marron: ['#92400E', '#F5E9DC'], noir: ['#1F2937', '#E5E7EB'], blanc: ['#F8FAFC', '#F1F5F9'], acajou: ['#7C2D12', '#F5E1D3'], brillant: ['#B45309', '#FEF3C7'], creme: ['#FDE68A', '#FEF9C3'], gris: ['#6B7280', '#E5E7EB'] };
+function imageDuProduit(nom, cat) {
+  const n = String(nom || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const has = (...k) => k.some(x => n.indexOf(x) >= 0);
+  const coul = Object.keys(COUL_NOM).find(k => n.indexOf(k) >= 0), C = coul ? COUL_NOM[coul] : null;
+  const taille = has('petit') ? 0 : has('grand') ? 2 : 1;
+  let svg = null, tint = null;
+  if (has('pointe', 'clou')) svg = IMG_FIXE.pointes;
+  else if (has('serrure')) svg = IMG_FIXE.serrure;
+  else if (has('pinceau')) svg = IMG_PINCEAU([14, 22, 32][taille], '#F59E0B');
+  else if (has('rouleau')) svg = IMG_ROULEAU([50, 66, 82][taille]);
+  else if (has('papier')) { svg = IMG_FIXE.papier; tint = '#DCFCE7'; }
+  else if (has('brouette')) svg = IMG_FIXE.brouette;
+  else if (has('colorant', 'teinte', 'pigment')) { svg = IMG_FLACON(C ? C[0] : '#94A3B8'); tint = C && C[1]; }
+  else if (has('diluant')) svg = IMG_FLACON('#CBD5E1');
+  else if (has('vernis')) { const k = has('acajou') ? 'acajou' : 'brillant'; svg = IMG_BOITE(COUL_NOM[k][0]); tint = COUL_NOM[k][1]; }
+  else if (has('huile')) { svg = IMG_BOITE(C ? C[0] : '#1D4ED8'); tint = C ? C[1] : '#DBEAFE'; }
+  else if (has('colle')) svg = IMG_SEAU('#F8FAFC', '#FF7A00');
+  else if (has('mastique', 'enduit')) svg = IMG_SEAU('#E7E5E4', '#FF7A00');
+  else if (has('fom', 'lavable', 'acryl', 'acrylad')) { svg = IMG_SEAU('#F8FAFC', '#3B82F6'); tint = '#E0F2FE'; }
+  else if (has('ocre')) { svg = IMG_SAC('#C2410C'); tint = '#FDE7D3'; }
+  else if (has('chapeau', 'couvre', 'bandeau', 'faitiere')) { svg = IMG_FAITIERE(C ? C[0] : '#94A3B8'); tint = C && C[1]; }
+  else if (cat === 'toiture' || has('tole')) { svg = IMG_TOLE(C ? C[0] : '#94A3B8'); tint = C && C[1]; }
+  return svg ? { svg, tint: tint || TINT_CAT[cat] || '#E7E5E4' } : null;
+}
+function illDe(nom, cat) {
+  const r = imageDuProduit(nom, cat); if (!r) return { ill: ILL_CAT[cat] || 'outil', tint: TINT_CAT[cat] || '#E7E5E4' };
+  const cle = 'n:' + nom; ILL[cle] = r.svg; return { ill: cle, tint: r.tint };
+}
 function renderMagasins() {
   if (!MAGASINS.length) return;
   $('#oMagField').hidden = false;
@@ -1033,7 +1078,7 @@ function chargerDonnees() {
       }
       if (!mq.error && mq.data) MARQUES = mq.data;
       if (!p.error && p.data.length) {
-        PRODUCTS = p.data.map(r => ({ id: r.id, cat: r.categorie, brand: r.marque || '', name: r.nom, desc: r.description || '', price: r.prix, gros: r.prix_gros || null, grosMin: r.gros_min ? Number(r.gros_min) : null, unit: r.unite, min: 1, rank: r.rang, ill: ILL_CAT[r.categorie] || 'outil', tint: TINT_CAT[r.categorie] || '#E7E5E4' }));
+        PRODUCTS = p.data.map(r => ({ id: r.id, cat: r.categorie, brand: r.marque || '', name: r.nom, desc: r.description || '', price: r.prix, gros: r.prix_gros || null, grosMin: r.gros_min ? Number(r.gros_min) : null, unit: r.unite, min: 1, rank: r.rang, ill: illDe(r.nom, r.categorie).ill, tint: illDe(r.nom, r.categorie).tint }));
         renderHome(); refreshCart();
         if ($('#p-catalogue').classList.contains('on')) renderCatalogue();
         if ($('#p-panier').classList.contains('on')) renderCart();
