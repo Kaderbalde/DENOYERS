@@ -313,7 +313,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['clients', 'Clients'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['clients', 'Clients'],
   ['pro', 'Demandes pro', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -733,6 +733,31 @@ VUES.stock = async v => {
         return `<tr><td><b>${esc(p.nom)}</b></td><td class="muted">${esc(CATS[p.categorie] || p.categorie)}</td><td class="num" style="font-weight:700">${qte(s.quantite)} <span class="muted small">${esc(p.unite)}</span></td><td class="num">${estAdmin() ? `<button class="linkbtn" data-seuil="${p.id}" data-val="${s.seuil_alerte}">${qte(s.seuil_alerte)}</button>` : qte(s.seuil_alerte)}</td><td><span class="badge ${bas ? 'b-alerte' : 'b-ok'}">${bas ? 'À réapprovisionner' : 'OK'}</span></td><td class="num"><button class="btn btn-l btn-s" data-mvt="entree" data-p="${p.id}">Entrée</button> <button class="btn btn-l btn-s" data-mvt="ajustement" data-p="${p.id}" data-q="${s.quantite}">Corriger</button></td></tr>`; }).join('')}
     </table></div></div>
     <div class="card panel"><h2>Derniers mouvements</h2>${mvts.length ? `<div class="tw"><table><tr><th>Date</th><th>Type</th><th>Produit</th><th class="num">Quantité</th><th>Par</th><th>Note</th></tr>${mvts.map(m => `<tr><td>${dt(m.created_at)}</td><td>${TYPES[m.type] || m.type}</td><td>${esc(nomProduit(m.produit_id))}</td><td class="num" style="color:${m.quantite < 0 ? 'var(--red)' : 'var(--green)'};font-weight:700">${m.quantite > 0 ? '+' : ''}${qte(m.quantite)}</td><td>${esc(nomVendeur(m.auteur_id))}</td><td class="muted small">${esc(m.note || '')}</td></tr>`).join('')}</table></div>` : '<p class="muted">Aucun mouvement pour l\'instant.</p>'}</div>`;
+};
+
+const STAT_CS = { demandee: 'En attente de validation', validee: 'Validée : à recevoir', refusee: 'Refusée', livree: 'Reçue', annulee: 'Annulée' };
+const BADGE_CS = { demandee: 'b-nouvelle', validee: 'b-confirmee', refusee: 'b-alerte', livree: 'b-livree', annulee: 'b-annulee' };
+VUES.reappro = async v => {
+  let cmds;
+  try { cmds = await q(filtreMag(sb.from('commandes_stock').select('*').order('id', { ascending: false }).limit(60))); }
+  catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) { v.innerHTML = '<div class="err">Les commandes de stock ne sont pas encore installées : exécutez le fichier <b>supabase/commandes-stock.sql</b> dans Supabase.</div>'; return; } throw err; }
+  const lignes = cmds.length ? await q(sb.from('commandes_stock_lignes').select('*').in('commande_id', cmds.map(c => c.id))) : [];
+  const parCmd = {}; lignes.forEach(l => (parCmd[l.commande_id] = parCmd[l.commande_id] || []).push(l));
+  const nbAttente = cmds.filter(c => c.statut === 'demandee').length;
+  v.innerHTML = `<div class="head"><h1>Commandes de stock${S.mag ? ' · ' + esc(nomMagasin(S.mag)) : ''}</h1>${S.mag ? '<button class="btn btn-o" data-cs-new="1">+ Nouvelle commande de stock</button>' : ''}</div>
+    ${estAdmin() && nbAttente ? `<div class="card panel" style="margin-bottom:16px;border-left:4px solid var(--orange)"><b>${nbAttente} demande${nbAttente > 1 ? 's' : ''} à valider</b></div>` : ''}
+    ${!S.mag && estAdmin() ? '<p class="muted small">Pour créer une commande, choisissez d\'abord un magasin en haut de l\'écran.</p>' : ''}
+    ${cmds.length ? cmds.map(c => `<div class="card panel" style="margin-bottom:12px">
+      <h3>Commande de stock n°${c.id} <span class="badge ${BADGE_CS[c.statut]}">${STAT_CS[c.statut]}</span>${!S.mag ? ` <span class="muted small">${esc(nomMagasin(c.magasin_id))}</span>` : ''}</h3>
+      <p class="muted small">Demandée le ${dt(c.created_at)} par ${esc(nomVendeur(c.demandeur_id))}${c.livree_at ? ' · reçue le ' + dt(c.livree_at) : ''}</p>
+      <ul>${(parCmd[c.id] || []).map(l => `<li>${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}</li>`).join('')}</ul>
+      ${c.note ? `<p class="small">📝 ${esc(c.note)}</p>` : ''}
+      ${c.reponse ? `<p class="small"><b>Réponse de l'administration :</b> ${esc(c.reponse)}</p>` : ''}
+      <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap">
+        ${estAdmin() && c.statut === 'demandee' ? `<button class="btn btn-o btn-s" data-cs-act="valider" data-id="${c.id}">Valider</button> <button class="btn btn-r btn-s" data-cs-act="refuser" data-id="${c.id}">Refuser</button>` : ''}
+        ${c.statut === 'demandee' && c.demandeur_id === S.user.id ? `<button class="btn btn-l btn-s" data-cs-act="annuler" data-id="${c.id}">Annuler ma demande</button>` : ''}
+        ${c.statut === 'validee' ? `<button class="btn btn-o btn-s" data-cs-act="recue" data-id="${c.id}">Marchandise reçue (ajouter au stock)</button>` : ''}
+      </div></div>`).join('') : '<div class="card empty"><p>Aucune commande de stock pour le moment.</p></div>'}`;
 };
 
 VUES.magasins = async v => {
@@ -1256,6 +1281,38 @@ document.addEventListener('click', async e => {
     });
   }
 
+  else if (d.csNew) {
+    const stocks = await q(sb.from('stocks').select('produit_id,quantite,seuil_alerte').eq('magasin_id', S.mag));
+    const st = Object.fromEntries(stocks.map(x => [x.produit_id, x]));
+    const liste = S.produits.filter(p => p.actif).map(p => { const x = st[p.id] || { quantite: 0, seuil_alerte: 0 }; return { p, q: Number(x.quantite), bas: Number(x.quantite) <= Number(x.seuil_alerte) }; })
+      .sort((a, b) => (b.bas - a.bas) || (a.p.rang - b.p.rang));
+    dialogue('Nouvelle commande de stock · ' + esc(nomMagasin(S.mag)),
+      `<div class="field"><label for="csRech">Chercher un article</label><input id="csRech" type="search" placeholder="Ex. ciment, vernis, tôle…" autocomplete="off"></div>
+       <p class="muted small">Indiquez la quantité voulue seulement pour les articles à commander. Les articles presque épuisés sont en haut.</p>
+       <div id="csListe" style="max-height:42vh;overflow:auto;border:1px solid #E5E7EB;border-radius:10px">${liste.map(x => `<div class="cs-l" data-n="${esc(norm(x.p.nom))}" style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #F3F4F6">
+          <div><b>${esc(x.p.nom)}</b><br><span class="small ${x.bas ? '' : 'muted'}" style="${x.bas ? 'color:var(--red);font-weight:700' : ''}">En stock : ${qte(x.q)} ${esc(x.p.unite || '')}${x.bas ? ' · à réapprovisionner' : ''}</span></div>
+          <input type="number" min="0" step="any" inputmode="decimal" data-cs-q="${esc(x.p.id)}" style="width:90px" aria-label="Quantité de ${esc(x.p.nom)}"></div>`).join('')}</div>
+       <div class="field"><label for="csNote">Message pour l'administration (facultatif)</label><input id="csNote" placeholder="Ex. urgent, avant samedi"></div>`,
+      async () => {
+        const l = [...document.querySelectorAll('[data-cs-q]')].map(i => ({ produit_id: i.dataset.csQ, quantite: Number(i.value) })).filter(x => x.quantite > 0);
+        if (!l.length) throw new Error('Indiquez la quantité d\'au moins un article.');
+        const c = await q(sb.from('commandes_stock').insert({ magasin_id: S.mag, demandeur_id: S.user.id, note: val('csNote') || null }).select().single());
+        try { await q(sb.from('commandes_stock_lignes').insert(l.map(x => ({ ...x, commande_id: c.id })))); }
+        catch (err) { await sb.from('commandes_stock').update({ statut: 'annulee' }).eq('id', c.id); throw err; }
+        toast('Commande envoyée à l\'administration'); afficher();
+      }, 'Envoyer la commande');
+    $('#csRech').addEventListener('input', ev => { const k = norm(ev.target.value.trim()); document.querySelectorAll('.cs-l').forEach(r => { r.style.display = !k || r.dataset.n.includes(k) ? '' : 'none'; }); });
+  }
+  else if (d.csAct) {
+    const id = Number(d.id), act = d.csAct; let upd;
+    if (act === 'valider') { const r = prompt('Message pour le vendeur (facultatif) :', ''); if (r === null) return; upd = { statut: 'validee', reponse: r.trim() || null }; }
+    else if (act === 'refuser') { const r = prompt('Motif du refus :', ''); if (r === null) return; upd = { statut: 'refusee', reponse: r.trim() || null }; }
+    else if (act === 'annuler') { if (!confirm('Annuler cette demande de stock ?')) return; upd = { statut: 'annulee' }; }
+    else { if (!confirm('Confirmer que la marchandise est bien arrivée ?\n\nLe stock du magasin sera augmenté des quantités commandées.')) return; upd = { statut: 'livree' }; }
+    t.disabled = true;
+    try { await q(sb.from('commandes_stock').update(upd).eq('id', id)); toast(act === 'recue' ? 'Stock mis à jour' : 'Commande mise à jour'); afficher(); if (act === 'recue') chargerAlertes(); }
+    catch (err) { t.disabled = false; toast(erreur(err), true); }
+  }
   else if (d.mvt) {
     const entree = d.mvt === 'entree';
     const opts = S.produits.filter(p => p.actif).map(p => `<option value="${p.id}" ${p.id === d.p ? 'selected' : ''}>${esc(p.nom)}</option>`).join('');
