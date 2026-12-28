@@ -747,7 +747,7 @@ VUES.vendeurs = async v => {
   S.vendeurs = await q(sb.from('profils').select('*').order('nom'));
   v.innerHTML = `<div class="head"><h1>Vendeurs & accès</h1><button class="btn btn-o" data-new-vendeur>+ Créer un vendeur</button></div>
     <div class="card panel"><div class="tw"><table><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Rôle</th><th>Magasin</th><th>Accès</th><th></th></tr>
-    ${S.vendeurs.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td>${esc(p.email || '')}</td><td>${esc(p.telephone || '')}</td><td>${p.role === 'admin' ? 'Administrateur' : 'Vendeur'}</td><td>${p.role === 'admin' ? '<span class="muted">Tous</span>' : esc(p.magasin_id ? nomMagasin(p.magasin_id) : 'Aucun')}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Actif' : 'Désactivé'}</span></td><td class="num">${p.id === S.user.id ? '<span class="muted small">vous</span>' : `<button class="btn btn-l btn-s" data-edit-vendeur="${p.id}">Modifier</button> <button class="btn btn-r btn-s" data-sup-vendeur="${p.id}">Supprimer</button>`}</td></tr>`).join('')}
+    ${S.vendeurs.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td>${esc(p.email || '')}</td><td>${esc(p.telephone || '')}</td><td>${p.role === 'admin' ? 'Administrateur' : 'Vendeur'}</td><td>${p.role === 'admin' ? '<span class="muted">Tous</span>' : esc(p.magasin_id ? nomMagasin(p.magasin_id) : 'Aucun')}</td><td><span class="badge ${p.actif ? 'b-ok' : 'b-annulee'}">${p.actif ? 'Actif' : 'Désactivé'}</span></td><td class="num">${p.id === S.user.id ? '<span class="muted small">vous</span>' : `<button class="btn btn-l btn-s" data-edit-vendeur="${p.id}">Modifier</button> <button class="btn btn-l btn-s" data-mdp-vendeur="${p.id}">Mot de passe</button> <button class="btn btn-r btn-s" data-sup-vendeur="${p.id}">Supprimer</button>`}</td></tr>`).join('')}
     </table></div></div>
     <p class="muted small">Un vendeur désactivé ne peut plus se connecter à l'espace gestion. Un vendeur supprimé perd son compte pour toujours ; son historique de ventes est conservé.</p>`;
 };
@@ -1168,7 +1168,7 @@ async function supprimerArticles(ids) {
   return { s, m };
 }
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-sup-mag],[data-sup-vendeur],[data-sup-prod],[data-eff-prix],[data-sup-rayon]'); if (!b || !estAdmin()) return;
+  const b = e.target.closest('[data-sup-mag],[data-mdp-vendeur],[data-sup-vendeur],[data-sup-prod],[data-eff-prix],[data-sup-rayon]'); if (!b || !estAdmin()) return;
   const x = b.dataset; b.disabled = true;
   try {
     if (x.supMag) {
@@ -1178,6 +1178,16 @@ document.addEventListener('click', async e => {
       await q(sb.from('magasins').delete().eq('id', m.id));
       S.magasins = await q(sb.from('magasins').select('*').order('nom')); S.vendeurs = await q(sb.from('profils').select('*').order('nom'));
       if (S.mag === m.id) { S.mag = ''; } rendreMagasin(); toast('Magasin supprimé'); afficher();
+    } else if (x.mdpVendeur) {
+      const p = S.vendeurs.find(y => y.id === x.mdpVendeur); if (!p) return;
+      const alpha = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', rnd = crypto.getRandomValues(new Uint32Array(10));
+      const propose = Array.from(rnd, n => alpha[n % alpha.length]).join('');
+      const t = prompt('Nouveau mot de passe pour ' + p.nom + ' (8 caractères minimum).\n\nVous pouvez garder celui proposé ou en taper un autre :', propose);
+      if (t === null) return; const mdp = t.trim(); if (mdp.length < 8) throw new Error('Mot de passe trop court (8 caractères minimum).');
+      const { data } = await sb.auth.getSession();
+      const r = await fetch('/api/admin-reinit-mdp', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + data.session.access_token }, body: JSON.stringify({ id: p.id, mdp }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.erreur || 'Réinitialisation impossible');
+      alert('Mot de passe de ' + p.nom + ' changé.\n\nNouveau mot de passe : ' + mdp + '\n\nTransmettez-le à la personne et demandez-lui de le garder pour elle.');
     } else if (x.supVendeur) {
       const p = S.vendeurs.find(y => y.id === x.supVendeur); if (!p) return;
       if (!confirm('Supprimer le compte de ' + p.nom + ' ?\n\nIl ne pourra plus jamais se connecter. Son historique de ventes est conservé.\nPour seulement bloquer l\'accès, utilisez « Modifier » et décochez « Accès actif ».')) return;
