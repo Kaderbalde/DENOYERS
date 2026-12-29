@@ -313,7 +313,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['clients', 'Clients'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['prix', 'Prix conseillé', 1], ['clients', 'Clients'],
   ['pro', 'Demandes pro', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -851,6 +851,46 @@ VUES.rentabilite = async v => {
       ${lignes.map(x => `<tr><td><b>${esc(x.id ? nomVendeur(x.id) : 'Non attribué')}</b></td><td class="num">${gnf(x.ca)}</td><td class="num">${gnf(x.marge)}</td><td class="num">${gnf(x.charges)}</td><td class="num">${x.sr == null ? '—' : gnf(x.sr)}</td><td>${x.sr ? barre(x.atteint) + '<span class="small muted">' + Math.round(x.atteint * 100) + ' %</span>' : ''}</td><td class="num" style="color:${x.res >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:700">${gnf(x.res)}</td><td>${badge(x)}</td></tr>`).join('')}</table></div>
       <p class="small muted">Les charges d'un vendeur sont celles qu'il a demandées et payées ce mois-ci. Les charges demandées par l'administrateur sont comptées dans le total seulement.</p>` : '<p class="muted">Aucune vente ni charge ce mois-ci.</p>'}</div>`;
   $('#rentMois').onchange = e => { S.moisRent = e.target.value || mois; afficher(); };
+};
+
+function arrondiPrix(x) { const pas = x < 10000 ? 100 : x < 100000 ? 500 : 1000; return Math.round(x / pas) * pas; }
+function margeCibleLue() { try { const v = Number(localStorage.getItem('denoyers_marge_cible')); return v > 0 && v < 60 ? v : 10; } catch (e) { return 10; } }
+VUES.prix = async v => {
+  if (!estAdmin()) { v.innerHTML = '<div class="card empty"><p>Réservé à l\'administrateur.</p></div>'; return; }
+  const cible = margeCibleLue() / 100, j90 = new Date(Date.now() - 90 * 864e5).toISOString();
+  const ventes = await toutesLesLignes((a, b) => sb.from('ventes').select('produit_id,quantite,total,created_at').gte('created_at', j90).order('id').range(a, b));
+  const stocks = await toutesLesLignes((a, b) => sb.from('stocks').select('produit_id,quantite').order('produit_id').range(a, b));
+  let charges = []; try { charges = await toutesLesLignes((a, b) => sb.from('charges_magasin').select('montant').eq('statut', 'payee').gte('payee_at', j90).order('id').range(a, b)); } catch (err) { if (!/does not exist|schema cache|relation/i.test(erreur(err))) throw err; }
+  const aAchat = S.produits.length && 'prix_achat' in S.produits[0];
+  const ca90 = ventes.reduce((t, l) => t + (Number(l.total) || 0), 0), ch90 = charges.reduce((t, c) => t + Number(c.montant), 0);
+  const tCh = ca90 > 0 ? Math.min(0.4, ch90 / ca90) : 0;
+  const par = {}; ventes.forEach(l => { const x = par[l.produit_id] = par[l.produit_id] || { q: 0, ca: 0, n: 0, der: 0 }; x.q += Number(l.quantite); x.ca += Number(l.total) || 0; x.n++; x.der = Math.max(x.der, +new Date(l.created_at)); });
+  const stk = {}; stocks.forEach(x => { stk[x.produit_id] = (stk[x.produit_id] || 0) + Number(x.quantite); });
+  const vit = Object.values(par).filter(x => x.n >= 5).map(x => x.q).sort((a, b) => a - b), q75 = vit.length >= 4 ? vit[Math.floor(vit.length * 0.75)] : Infinity;
+  const l = S.produits.filter(p => p.actif).map(p => {
+    const x = par[p.id] || { q: 0, ca: 0, n: 0, der: 0 }, pa = aAchat && p.prix_achat != null ? Number(p.prix_achat) : null, stock = stk[p.id] || 0;
+    const r = { p, x, pa, stock, moyen: x.q ? x.ca / x.q : null };
+    if (pa == null || pa <= 0) return r;
+    const k = Math.min(0.6, tCh + cible), base = pa / (1 - k), plancher = pa / (1 - tCh);
+    let adj = 0, motif = '';
+    if (x.n >= 5 && x.q >= q75) { adj = 0.03; motif = 'forte demande +3 %'; }
+    else if (x.n === 0 && stock > 0) { adj = -0.03; motif = 'aucune vente en 90 jours −3 %'; }
+    r.conseil = Math.max(arrondiPrix(base * (1 + adj)), Math.ceil(plancher / 100) * 100);
+    r.plancher = plancher; r.motif = 'Coût ' + gnf(pa) + ' + charges ' + (tCh * 100).toFixed(1) + ' % + marge ' + (cible * 100).toFixed(0) + ' %' + (motif ? ' ; ' + motif : '');
+    r.ecart = p.prix ? (r.conseil - p.prix) / p.prix : null;
+    r.margeActu = p.prix ? (p.prix - pa) / p.prix : null;
+    return r;
+  });
+  const avec = l.filter(r => r.conseil != null).sort((a, b) => Math.abs(b.ecart ?? 9) - Math.abs(a.ecart ?? 9)), sans = l.filter(r => r.conseil == null);
+  const sousCout = avec.filter(r => r.p.prix && r.p.prix < r.plancher).length;
+  v.innerHTML = `<div class="head"><h1>Prix de vente conseillé</h1><button class="btn btn-l btn-s" data-prix-cible="1">Marge nette visée : ${(cible * 100).toFixed(0)} %</button></div>
+    <p class="muted small">Prix conseillé = prix d'achat ÷ (1 − charges − marge visée). Les <b>charges</b> (${(tCh * 100).toFixed(1)} % du chiffre d'affaires sur 90 jours) viennent de l'onglet Charges. Un article très demandé reçoit +3 %, un article sans aucune vente en 90 jours −3 %, sans jamais descendre sous le prix qui couvre les charges. Le modèle s'affine à mesure que les ventes s'accumulent ; c'est une aide à la décision, vous gardez le dernier mot.</p>
+    ${!aAchat ? '<div class="err">Les prix d\'achat ne sont pas installés : exécutez <b>supabase/rentabilite.sql</b>, puis saisissez-les dans Produits &amp; prix.</div>' : ''}
+    ${sousCout ? `<div class="card panel" style="margin-bottom:12px;border-left:4px solid var(--red)"><b>${sousCout} article${sousCout > 1 ? 's sont vendus' : ' est vendu'} sous le prix qui couvre les charges.</b></div>` : ''}
+    <div class="card panel"><div class="tw"><table><tr><th>Article</th><th class="num">Prix d'achat</th><th class="num">Prix actuel</th><th class="num">Marge actuelle</th><th class="num">Vendu (90 j)</th><th class="num">Stock</th><th class="num">Prix conseillé</th><th></th></tr>
+    ${avec.map(r => `<tr title="${esc(r.motif)}"><td><b>${esc(r.p.nom)}</b><br><span class="muted small">${esc(r.motif)}</span></td><td class="num">${gnf(r.pa)}</td><td class="num">${r.p.prix ? gnf(r.p.prix) : '<span class="muted">sur demande</span>'}</td><td class="num">${r.margeActu == null ? '—' : (r.margeActu * 100).toFixed(1) + ' %'}</td><td class="num">${qte(r.x.q)} <span class="muted small">${esc(r.p.unite)}</span></td><td class="num">${qte(r.stock)}</td><td class="num"><b>${gnf(r.conseil)}</b>${r.ecart == null ? '' : `<br><span class="small" style="color:${Math.abs(r.ecart) < 0.02 ? 'var(--muted)' : r.ecart > 0 ? 'var(--orange-ink)' : 'var(--blue)'}">${r.ecart > 0 ? '+' : ''}${(r.ecart * 100).toFixed(1)} %</span>`}</td><td class="num">${r.p.prix === r.conseil ? '<span class="badge b-ok">OK</span>' : `<button class="btn btn-o btn-s" data-prix-app="${esc(r.p.id)}" data-val="${r.conseil}">Appliquer</button>`}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Aucun article avec un prix d\'achat pour le moment.</td></tr>'}
+    </table></div></div>
+    ${sans.length ? `<div class="card panel" style="margin-top:12px"><h2>Prix d'achat manquant (${sans.length})</h2><p class="small muted">Pas de conseil possible tant que le prix d'achat n'est pas saisi (Produits &amp; prix → Modifier) : ${sans.slice(0, 40).map(r => esc(r.p.nom)).join(', ')}${sans.length > 40 ? '…' : ''}</p></div>` : ''}`;
 };
 
 VUES.magasins = async v => {
@@ -1477,6 +1517,18 @@ document.addEventListener('click', async e => {
         catch (err) { throw /modifier_vente|schema cache/i.test(erreur(err)) ? new Error('Exécutez d\'abord corriger-ventes.sql dans Supabase.') : err; }
         toast('Vente modifiée'); afficher(); chargerAlertes();
       });
+  }
+  else if (d.prixCible) {
+    const t2 = prompt('Marge nette visée, en % du prix de vente (après charges), entre 1 et 59 :', margeCibleLue()); if (t2 === null) return;
+    const m = Number(String(t2).replace(',', '.')); if (!(m > 0 && m < 60)) { toast('Pourcentage invalide.', true); return; }
+    try { localStorage.setItem('denoyers_marge_cible', String(m)); } catch (e) {} afficher();
+  }
+  else if (d.prixApp) {
+    const p0 = S.produits.find(y => y.id === d.prixApp); if (!p0) return;
+    if (!confirm('Changer le prix de « ' + p0.nom + ' » ?\n\nAncien prix : ' + (p0.prix ? gnf(p0.prix) : 'sur demande') + '\nNouveau prix : ' + gnf(Number(d.val)) + '\n\nIl sera aussitôt visible sur le site.')) return;
+    t.disabled = true;
+    try { await q(sb.from('produits').update({ prix: Math.round(Number(d.val)) }).eq('id', p0.id)); S.produits = await q(sb.from('produits').select('*').order('rang')); toast('Prix mis à jour'); afficher(); }
+    catch (err) { t.disabled = false; toast(erreur(err), true); }
   }
   else if (d.csAct) {
     const id = Number(d.id), act = d.csAct; let upd;
