@@ -313,7 +313,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['charges', 'Charges'], ['clients', 'Clients'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['clients', 'Clients'],
   ['pro', 'Demandes pro', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -800,6 +800,54 @@ VUES.charges = async v => {
         ${c.statut === 'demandee' && c.demandeur_id === S.user.id ? `<button class="btn btn-l btn-s" data-ch-act="annuler" data-id="${c.id}">Annuler ma demande</button>` : ''}
         ${c.statut === 'validee' ? `<button class="btn btn-o btn-s" data-ch-act="payee" data-id="${c.id}" data-mt="${c.montant}">J'ai payé (argent sorti)</button>` : ''}
       </div></div>`).join('') : '<div class="card empty"><p>Aucune charge pour le moment.</p></div>'}`;
+};
+
+async function toutesLesLignes(req) {
+  const out = []; for (let i = 0; i < 60; i++) { const r = await q(req(i * 1000, i * 1000 + 999)); out.push(...r); if (r.length < 1000) break; } return out;
+}
+VUES.rentabilite = async v => {
+  if (!estAdmin()) { v.innerHTML = '<div class="card empty"><p>Réservé à l\'administrateur.</p></div>'; return; }
+  const mois = S.moisRent || new Date().toISOString().slice(0, 7);
+  const [an, mo] = mois.split('-').map(Number), deb = new Date(an, mo - 1, 1), fin = new Date(an, mo, 1);
+  const taux = S.params && S.params.taux_marge_defaut != null ? Number(S.params.taux_marge_defaut) : 15;
+  const ventes = await toutesLesLignes((a, b) => sb.from('ventes').select('vendeur_id,magasin_id,produit_id,quantite,prix_unitaire,total').gte('created_at', deb.toISOString()).lt('created_at', fin.toISOString()).order('id').range(a, b));
+  let charges = [], chOk = true;
+  try { charges = await toutesLesLignes((a, b) => sb.from('charges_magasin').select('demandeur_id,montant,categorie,payee_at').eq('statut', 'payee').gte('payee_at', deb.toISOString()).lt('payee_at', fin.toISOString()).order('id').range(a, b)); }
+  catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) chOk = false; else throw err; }
+  const aAchat = S.produits.length && 'prix_achat' in S.produits[0];
+  const prod = Object.fromEntries(S.produits.map(p => [p.id, p]));
+  const V = {}; let estimees = 0, lignesN = 0;
+  const get = id => V[id || '_'] = V[id || '_'] || { id, ca: 0, marge: 0, charges: 0 };
+  ventes.forEach(l => {
+    const ca = Number(l.total) || 0, p = prod[l.produit_id], pa = p && p.prix_achat != null ? Number(p.prix_achat) : null;
+    const m = pa != null ? ca - pa * Number(l.quantite) : ca * taux / 100; lignesN++; if (pa == null) estimees++;
+    const x = get(l.vendeur_id); x.ca += ca; x.marge += m;
+  });
+  let chargesTot = 0; charges.forEach(c => { chargesTot += Number(c.montant); get(c.demandeur_id).charges += Number(c.montant); });
+  const calc = x => { const t = x.ca > 0 ? x.marge / x.ca : 0; x.taux = t; x.res = x.marge - x.charges; x.sr = t > 0 ? x.charges / t : null; x.atteint = x.sr ? x.ca / x.sr : (x.charges === 0 ? 1 : 0); return x; };
+  const G = calc({ ca: ventes.reduce((t, l) => t + (Number(l.total) || 0), 0), marge: Object.values(V).reduce((t, x) => t + x.marge, 0), charges: chargesTot });
+  const lignes = Object.values(V).map(calc).filter(x => x.ca || x.charges).sort((a, b) => b.ca - a.ca);
+  const courant = mois === new Date().toISOString().slice(0, 7), jRest = courant ? Math.max(1, Math.round((fin - new Date()) / 864e5)) : 0;
+  const reste = G.sr ? Math.max(0, G.sr - G.ca) : 0;
+  const barre = pc => `<div style="background:#E5E7EB;border-radius:6px;height:8px;min-width:90px"><div style="width:${Math.min(100, Math.round(pc * 100))}%;height:8px;border-radius:6px;background:${pc >= 1 ? 'var(--green)' : 'var(--orange)'}"></div></div>`;
+  const badge = x => x.sr == null ? (x.charges ? '<span class="badge b-alerte">Pas de marge</span>' : '<span class="muted small">—</span>') : x.atteint >= 1 ? '<span class="badge b-ok">Rentable</span>' : '<span class="badge b-nouvelle">Sous le seuil</span>';
+  v.innerHTML = `<div class="head"><h1>Seuil de rentabilité</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="month" id="rentMois" value="${mois}" aria-label="Mois"><button class="btn btn-l btn-s" data-rent-taux="1">Marge par défaut : ${taux} %</button></div></div>
+    <p class="muted small">Seuil de rentabilité = charges payées du mois ÷ taux de marge. C'est le chiffre d'affaires à atteindre pour couvrir les charges.</p>
+    ${!aAchat ? '<div class="err">Les prix d\'achat ne sont pas encore installés : exécutez le fichier <b>supabase/rentabilite.sql</b>. En attendant, le taux de marge par défaut est utilisé partout.</div>' : ''}
+    ${!chOk ? '<div class="err">Les charges ne sont pas installées : exécutez <b>supabase/charges.sql</b>. Les charges comptées sont à 0.</div>' : ''}
+    <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px">
+      <div class="card panel"><div class="muted small">Chiffre d'affaires</div><b style="font-size:20px">${gnf(G.ca)}</b></div>
+      <div class="card panel"><div class="muted small">Marge (${Math.round(G.taux * 1000) / 10} %)</div><b style="font-size:20px">${gnf(G.marge)}</b></div>
+      <div class="card panel"><div class="muted small">Charges payées</div><b style="font-size:20px">${gnf(G.charges)}</b></div>
+      <div class="card panel"><div class="muted small">Seuil de rentabilité</div><b style="font-size:20px">${G.sr == null ? '—' : gnf(G.sr)}</b></div>
+      <div class="card panel" style="border-left:4px solid ${G.res >= 0 ? 'var(--green)' : 'var(--red)'}"><div class="muted small">Résultat (marge − charges)</div><b style="font-size:20px;color:${G.res >= 0 ? 'var(--green)' : 'var(--red)'}">${gnf(G.res)}</b></div>
+    </div>
+    <div class="card panel" style="margin-bottom:16px"><h2>Où en est-on ?</h2>${G.sr ? `${barre(G.atteint)}<p><b>${Math.round(G.atteint * 100)} %</b> du seuil atteint.${G.atteint >= 1 ? ' Les charges sont couvertes : tout le reste est du bénéfice.' : ` Il reste <b>${gnf(reste)}</b> de ventes pour couvrir les charges${courant ? ` (soit environ <b>${gnf(Math.ceil(reste / jRest))}</b> par jour sur ${jRest} jour${jRest > 1 ? 's' : ''})` : ''}.`}</p>` : '<p class="muted">Pas assez de ventes ce mois-ci pour calculer le seuil.</p>'}
+      ${estimees ? `<p class="small muted">${estimees} ligne${estimees > 1 ? 's' : ''} de vente sur ${lignesN} utilise${estimees > 1 ? 'nt' : ''} la marge par défaut (${taux} %), faute de prix d'achat. Saisissez les prix d'achat dans Produits &amp; prix pour un calcul exact.</p>` : ''}</div>
+    <div class="card panel"><h2>Par vendeur</h2>${lignes.length ? `<div class="tw"><table><tr><th>Vendeur</th><th class="num">CA</th><th class="num">Marge</th><th class="num">Charges</th><th class="num">Seuil</th><th>Atteint</th><th class="num">Résultat</th><th></th></tr>
+      ${lignes.map(x => `<tr><td><b>${esc(x.id ? nomVendeur(x.id) : 'Non attribué')}</b></td><td class="num">${gnf(x.ca)}</td><td class="num">${gnf(x.marge)}</td><td class="num">${gnf(x.charges)}</td><td class="num">${x.sr == null ? '—' : gnf(x.sr)}</td><td>${x.sr ? barre(x.atteint) + '<span class="small muted">' + Math.round(x.atteint * 100) + ' %</span>' : ''}</td><td class="num" style="color:${x.res >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:700">${gnf(x.res)}</td><td>${badge(x)}</td></tr>`).join('')}</table></div>
+      <p class="small muted">Les charges d'un vendeur sont celles qu'il a demandées et payées ce mois-ci. Les charges demandées par l'administrateur sont comptées dans le total seulement.</p>` : '<p class="muted">Aucune vente ni charge ce mois-ci.</p>'}</div>`;
+  $('#rentMois').onchange = e => { S.moisRent = e.target.value || mois; afficher(); };
 };
 
 VUES.magasins = async v => {
@@ -1390,6 +1438,13 @@ document.addEventListener('click', async e => {
     try { await q(sb.from('charges_magasin').update(upd).eq('id', id)); toast('Charge mise à jour'); afficher(); }
     catch (err) { t.disabled = false; toast(erreur(err), true); }
   }
+  else if (d.rentTaux) {
+    const cur = S.params && S.params.taux_marge_defaut != null ? S.params.taux_marge_defaut : 15;
+    const t2 = prompt('Marge moyenne par défaut, en % du prix de vente (pour les articles sans prix d\'achat) :', cur); if (t2 === null) return;
+    const tx = Number(String(t2).replace(',', '.')); if (!(tx >= 0 && tx < 100)) { toast('Pourcentage invalide (0 à 99).', true); return; }
+    try { await q(sb.from('parametres').update({ taux_marge_defaut: tx }).eq('id', 1)); S.params = await q(sb.from('parametres').select('*').maybeSingle()); toast('Marge par défaut enregistrée'); afficher(); }
+    catch (err) { toast(/taux_marge_defaut|schema cache/i.test(erreur(err)) ? 'Exécutez d\'abord rentabilite.sql dans Supabase.' : erreur(err), true); }
+  }
   else if (d.csAct) {
     const id = Number(d.id), act = d.csAct; let upd;
     if (act === 'valider') { const r = prompt('Message pour le vendeur (facultatif) :', ''); if (r === null) return; upd = { statut: 'validee', reponse: r.trim() || null }; }
@@ -1494,9 +1549,11 @@ document.addEventListener('click', async e => {
       <div class="field"><label for="fRang">Ordre d'affichage</label><input id="fRang" type="number" step="1" value="${p.rang}"></div></div>
       <div class="row"><div class="field"><label for="fGros">Prix de gros (GNF, vide = pas de gros)</label><input id="fGros" type="number" min="0" step="1" value="${p.prix_gros ?? ''}" placeholder="ex. 90000"></div>
       <div class="field"><label for="fGrosMin">À partir de (quantité)</label><input id="fGrosMin" type="number" min="1" step="any" value="${p.gros_min ?? ''}" placeholder="ex. 50"></div></div>
+      ${S.produits.length && 'prix_achat' in S.produits[0] ? `<div class="field"><label for="fAchat">Prix d'achat (GNF, pour calculer la marge et le seuil de rentabilité)</label><input id="fAchat" type="number" min="0" step="1" value="${p.prix_achat ?? ''}" placeholder="ex. 75000"></div>` : ''}
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fActif" ${p.actif ? 'checked' : ''}> Visible sur le site</label>`, async () => {
       const row = { nom: val('fNom'), description: val('fDesc') || null, marque: val('fMarque') || null, categorie: val('fCat'), prix: val('fPrix') === '' ? null : Math.round(Number(val('fPrix'))), unite: val('fUnite') || 'unité', rang: parseInt(val('fRang'), 10) || 99, actif: $('#fActif').checked };
       if (!row.nom) throw new Error('Le nom est obligatoire.');
+      if ($('#fAchat')) row.prix_achat = val('fAchat') === '' ? null : Math.round(Number(val('fAchat')));
       const g = val('fGros'), gm = val('fGrosMin');
       if ((g === '') !== (gm === '')) throw new Error('Pour le prix de gros, remplissez le prix ET la quantité minimale (ou laissez les deux vides).');
       row.prix_gros = g === '' ? null : Math.round(Number(g)); row.gros_min = gm === '' ? null : Number(gm);
