@@ -493,9 +493,10 @@ function calculRemise(st) {
 }
 
 VUES.ventes = async v => {
+  const jour = estAdmin() && S.jourVentes ? S.jourVentes : '', dJ = jour ? new Date(jour + 'T00:00:00') : new Date(debutJour()), fJ = new Date(dJ.getTime() + 864e5);
   const [tickets, lignes, stocksMag] = await Promise.all([
-    q(filtreMag(sb.from('tickets').select('*')).gte('created_at', debutJour()).order('created_at', { ascending: false })),
-    q(filtreMag(sb.from('ventes').select('*')).gte('created_at', debutJour())),
+    q(filtreMag(sb.from('tickets').select('*')).gte('created_at', dJ.toISOString()).lt('created_at', fJ.toISOString()).order('created_at', { ascending: false })),
+    q(filtreMag(sb.from('ventes').select('*')).gte('created_at', dJ.toISOString()).lt('created_at', fJ.toISOString())),
     S.mag ? q(sb.from('stocks').select('produit_id,quantite').eq('magasin_id', S.mag)) : Promise.resolve([])
   ]);
   S.stockMag = Object.fromEntries(stocksMag.map(x => [x.produit_id, Number(x.quantite)]));
@@ -522,11 +523,13 @@ VUES.ventes = async v => {
       <button class="btn btn-o" id="vValider" style="align-self:flex-start">Enregistrer la vente</button>
     </div>` : `<div class="card empty">Choisissez un magasin en haut de l'écran pour enregistrer une vente.</div>`;
   const parTicket = {}; lignes.forEach(l => (parTicket[l.ticket] = parTicket[l.ticket] || []).push(l));
-  v.innerHTML = `<div class="head"><h1>Ventes comptoir</h1></div>
+  S._vtTickets = tickets; S._vtLignes = parTicket; const estJour = !jour || jour === new Date().toISOString().slice(0, 10);
+  v.innerHTML = `<div class="head"><h1>Ventes comptoir</h1>${estAdmin() ? `<label class="small muted" style="display:flex;gap:8px;align-items:center">Jour <input type="date" id="vtJour" value="${jour || new Date().toISOString().slice(0, 10)}"></label>` : ''}</div>
     <div class="grid2">${form}
-      <div class="card panel"><h2>Ventes d'aujourd'hui · ${gnf(total)}</h2>
-        ${tickets.length ? `<div class="tw"><table><tr><th>Ticket</th><th>Articles</th><th class="num">Total</th><th>Vendeur</th>${S.mag ? '' : '<th>Magasin</th>'}</tr>${tickets.map(t => `<tr><td><b>n° ${t.numero}</b><br><span class="muted small">${new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${esc(t.paiement || '')}</span></td><td>${(parTicket[t.id] || []).map(l => `${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}`).join('<br>')}${t.client_nom || t.client_tel ? `<br><span class="muted small">👤 ${esc(t.client_nom || '')} ${esc(telLisible(t.client_tel))}${t.points_gagnes ? ` · +${t.points_gagnes} pts` : ''}</span>` : ''}</td><td class="num"><b>${gnf(t.total)}</b>${Number(t.remise) ? `<br><span class="small" style="color:var(--green)">remise −${gnf(t.remise)}</span>` : ''}</td><td>${esc(nomVendeur(t.vendeur_id))}</td>${S.mag ? '' : `<td>${esc(nomMagasin(t.magasin_id))}</td>`}</tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente enregistrée aujourd\'hui.</p>'}
+      <div class="card panel"><h2>${estJour ? 'Ventes d\'aujourd\'hui' : 'Ventes du ' + dJ.toLocaleDateString('fr-FR')} · ${gnf(total)}</h2>
+        ${tickets.length ? `<div class="tw"><table><tr><th>Ticket</th><th>Articles</th><th class="num">Total</th><th>Vendeur</th>${S.mag ? '' : '<th>Magasin</th>'}${estAdmin() ? '<th></th>' : ''}</tr>${tickets.map(t => `<tr><td><b>n° ${t.numero}</b><br><span class="muted small">${new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${esc(t.paiement || '')}</span></td><td>${(parTicket[t.id] || []).map(l => `${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}`).join('<br>')}${t.client_nom || t.client_tel ? `<br><span class="muted small">👤 ${esc(t.client_nom || '')} ${esc(telLisible(t.client_tel))}${t.points_gagnes ? ` · +${t.points_gagnes} pts` : ''}</span>` : ''}</td><td class="num"><b>${gnf(t.total)}</b>${Number(t.remise) ? `<br><span class="small" style="color:var(--green)">remise −${gnf(t.remise)}</span>` : ''}</td><td>${esc(nomVendeur(t.vendeur_id))}</td>${S.mag ? '' : `<td>${esc(nomMagasin(t.magasin_id))}</td>`}${estAdmin() ? `<td style="white-space:nowrap"><button class="btn btn-l btn-s" data-vt-mod="${t.id}">Modifier</button> <button class="btn btn-r btn-s" data-vt-sup="${t.id}">Supprimer</button></td>` : ''}</tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente enregistrée ce jour-là.</p>'}
       </div></div>`;
+  if (estAdmin()) { const j = $('#vtJour'); if (j) j.onchange = e => { S.jourVentes = e.target.value; afficher(); }; }
   if (!S.mag) return;
   // Prix : tarif de gros automatique dès la quantité minimale ; avertit si la quantité dépasse le stock
   const majPrix = () => {
@@ -1444,6 +1447,36 @@ document.addEventListener('click', async e => {
     const tx = Number(String(t2).replace(',', '.')); if (!(tx >= 0 && tx < 100)) { toast('Pourcentage invalide (0 à 99).', true); return; }
     try { await q(sb.from('parametres').update({ taux_marge_defaut: tx }).eq('id', 1)); S.params = await q(sb.from('parametres').select('*').maybeSingle()); toast('Marge par défaut enregistrée'); afficher(); }
     catch (err) { toast(/taux_marge_defaut|schema cache/i.test(erreur(err)) ? 'Exécutez d\'abord rentabilite.sql dans Supabase.' : erreur(err), true); }
+  }
+  else if (d.vtSup) {
+    const t0 = (S._vtTickets || []).find(x => x.id === d.vtSup); if (!t0) return;
+    const m = prompt('SUPPRIMER la vente n° ' + t0.numero + ' (' + gnf(t0.total) + ') ?\n\nLe stock sera remis, et les points du client corrigés. Une trace reste conservée.\n\nMotif de la suppression :', '');
+    if (m === null) return; if (!m.trim()) { toast('Indiquez un motif.', true); return; }
+    t.disabled = true;
+    try { const r = await rpc('annuler_vente', { p_ticket: t0.id, p_motif: m.trim() }); toast('Vente supprimée, stock remis' + (r && r.points_corriges ? ', points corrigés' : '')); afficher(); chargerAlertes(); }
+    catch (err) { t.disabled = false; toast(/annuler_vente|schema cache/i.test(erreur(err)) ? 'Exécutez d\'abord corriger-ventes.sql dans Supabase.' : erreur(err), true); }
+  }
+  else if (d.vtMod) {
+    const t0 = (S._vtTickets || []).find(x => x.id === d.vtMod); if (!t0) return;
+    const ls = (S._vtLignes || {})[t0.id] || [];
+    dialogue('Modifier la vente n° ' + esc(t0.numero),
+      `<p class="small muted">Mettez la quantité à 0 pour retirer un article. Le stock est corrigé automatiquement.</p>
+       ${ls.map(l => `<div class="row" style="align-items:end"><div class="field"><label>${esc(nomProduit(l.produit_id))}</label></div>
+         <div class="field"><label for="vq${l.id}">Quantité</label><input id="vq${l.id}" data-vl="${l.id}" type="number" min="0" step="any" value="${l.quantite}"></div>
+         <div class="field"><label for="vp${l.id}">Prix unitaire</label><input id="vp${l.id}" type="number" min="0" step="1" value="${l.prix_unitaire}"></div></div>`).join('')}
+       <div class="row"><div class="field"><label for="vtPay">Paiement</label><select id="vtPay">${['Espèces', 'Orange Money', 'MTN Mobile Money', 'Virement', 'Crédit'].map(x => `<option ${x === t0.paiement ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+       <div class="field"><label for="vtCli">Nom du client</label><input id="vtCli" value="${esc(t0.client_nom || '')}"></div></div>
+       <div class="field"><label for="vtMot">Motif de la modification *</label><input id="vtMot" placeholder="Ex. erreur de quantité"></div>
+       <p class="small muted">Les points de fidélité déjà attribués ne sont pas recalculés. Pour les corriger, supprimez la vente puis ressaisissez-la.</p>`,
+      async () => {
+        if (!val('vtMot')) throw new Error('Indiquez le motif de la modification.');
+        const lignes = ls.map(l => ({ id: l.id, quantite: Number(val('vq' + l.id)), prix_unitaire: Math.round(Number(val('vp' + l.id))) }));
+        if (lignes.some(x => !(x.quantite >= 0) || !(x.prix_unitaire >= 0))) throw new Error('Quantité ou prix invalide.');
+        if (lignes.every(x => x.quantite === 0)) throw new Error('Pour tout retirer, utilisez « Supprimer ».');
+        try { await rpc('modifier_vente', { p_ticket: t0.id, p_lignes: lignes, p_paiement: val('vtPay'), p_client: val('vtCli'), p_motif: val('vtMot') }); }
+        catch (err) { throw /modifier_vente|schema cache/i.test(erreur(err)) ? new Error('Exécutez d\'abord corriger-ventes.sql dans Supabase.') : err; }
+        toast('Vente modifiée'); afficher(); chargerAlertes();
+      });
   }
   else if (d.csAct) {
     const id = Number(d.id), act = d.csAct; let upd;
