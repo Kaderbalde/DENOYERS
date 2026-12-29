@@ -1460,8 +1460,8 @@ document.addEventListener('click', async e => {
     const t0 = (S._vtTickets || []).find(x => x.id === d.vtMod); if (!t0) return;
     const ls = (S._vtLignes || {})[t0.id] || [];
     dialogue('Modifier la vente n° ' + esc(t0.numero),
-      `<p class="small muted">Mettez la quantité à 0 pour retirer un article. Le stock est corrigé automatiquement.</p>
-       ${ls.map(l => `<div class="row" style="align-items:end"><div class="field"><label>${esc(nomProduit(l.produit_id))}</label></div>
+      `<p class="small muted">Vous pouvez changer l'article, la quantité ou le prix. Quantité à 0 = article retiré. Le stock du magasin (et le stock global) est corrigé automatiquement.</p>
+       ${ls.map(l => `<div class="row" style="align-items:end"><div class="field"><label for="va${l.id}">Article</label><select id="va${l.id}">${S.produits.filter(x => x.actif || x.id === l.produit_id).map(x => `<option value="${esc(x.id)}" ${x.id === l.produit_id ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select></div>
          <div class="field"><label for="vq${l.id}">Quantité</label><input id="vq${l.id}" data-vl="${l.id}" type="number" min="0" step="any" value="${l.quantite}"></div>
          <div class="field"><label for="vp${l.id}">Prix unitaire</label><input id="vp${l.id}" type="number" min="0" step="1" value="${l.prix_unitaire}"></div></div>`).join('')}
        <div class="row"><div class="field"><label for="vtPay">Paiement</label><select id="vtPay">${['Espèces', 'Orange Money', 'MTN Mobile Money', 'Virement', 'Crédit'].map(x => `<option ${x === t0.paiement ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
@@ -1470,7 +1470,7 @@ document.addEventListener('click', async e => {
        <p class="small muted">Les points de fidélité déjà attribués ne sont pas recalculés. Pour les corriger, supprimez la vente puis ressaisissez-la.</p>`,
       async () => {
         if (!val('vtMot')) throw new Error('Indiquez le motif de la modification.');
-        const lignes = ls.map(l => ({ id: l.id, quantite: Number(val('vq' + l.id)), prix_unitaire: Math.round(Number(val('vp' + l.id))) }));
+        const lignes = ls.map(l => ({ id: l.id, produit_id: val('va' + l.id), quantite: Number(val('vq' + l.id)), prix_unitaire: Math.round(Number(val('vp' + l.id))) }));
         if (lignes.some(x => !(x.quantite >= 0) || !(x.prix_unitaire >= 0))) throw new Error('Quantité ou prix invalide.');
         if (lignes.every(x => x.quantite === 0)) throw new Error('Pour tout retirer, utilisez « Supprimer ».');
         try { await rpc('modifier_vente', { p_ticket: t0.id, p_lignes: lignes, p_paiement: val('vtPay'), p_client: val('vtCli'), p_motif: val('vtMot') }); }
