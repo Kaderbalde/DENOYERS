@@ -313,7 +313,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['clients', 'Clients'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['charges', 'Charges'], ['clients', 'Clients'],
   ['pro', 'Demandes pro', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -742,9 +742,16 @@ VUES.reappro = async v => {
   try { cmds = await q(filtreMag(sb.from('commandes_stock').select('*').order('id', { ascending: false }).limit(60))); }
   catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) { v.innerHTML = '<div class="err">Les commandes de stock ne sont pas encore installées : exécutez le fichier <b>supabase/commandes-stock.sql</b> dans Supabase.</div>'; return; } throw err; }
   const lignes = cmds.length ? await q(sb.from('commandes_stock_lignes').select('*').in('commande_id', cmds.map(c => c.id))) : [];
+  let pays = []; try { pays = cmds.length ? await q(sb.from('paiements_stock').select('*').in('commande_id', cmds.map(c => c.id)).order('id')) : []; } catch (err) { if (!/does not exist|schema cache|relation/i.test(erreur(err))) throw err; }
+  const payeDe = {}; pays.forEach(x => (payeDe[x.commande_id] = payeDe[x.commande_id] || []).push(x));
+  const dette = c => c.statut === 'livree' ? Math.max(0, Number(c.montant || 0) - (payeDe[c.id] || []).reduce((t, x) => t + Number(x.montant), 0)) : 0;
+  const resteTotal = cmds.reduce((t, c) => t + dette(c), 0);
+  const resteMag = {}; cmds.forEach(c => { const d = dette(c); if (d) resteMag[c.magasin_id] = (resteMag[c.magasin_id] || 0) + d; });
+  const MODES = { especes: 'Espèces', orange_money: 'Orange Money', virement: 'Virement', autre: 'Autre' };
   const parCmd = {}; lignes.forEach(l => (parCmd[l.commande_id] = parCmd[l.commande_id] || []).push(l));
   const nbAttente = cmds.filter(c => c.statut === 'demandee').length;
   v.innerHTML = `<div class="head"><h1>Commandes de stock${S.mag ? ' · ' + esc(nomMagasin(S.mag)) : ''}</h1>${S.mag ? '<button class="btn btn-o" data-cs-new="1">+ Nouvelle commande de stock</button>' : ''}</div>
+    <div class="card panel" style="margin-bottom:16px;border-left:4px solid ${resteTotal ? 'var(--red)' : 'var(--green)'}"><b>Stock livré à payer à DENOYERS : ${gnf(resteTotal)}</b>${!S.mag && resteTotal ? '<br><span class="small muted">' + Object.keys(resteMag).map(m => esc(nomMagasin(m)) + ' : ' + gnf(resteMag[m])).join(' · ') + '</span>' : ''}${resteTotal ? '' : '<br><span class="small muted">Tout est payé.</span>'}</div>
     ${estAdmin() && nbAttente ? `<div class="card panel" style="margin-bottom:16px;border-left:4px solid var(--orange)"><b>${nbAttente} demande${nbAttente > 1 ? 's' : ''} à valider</b></div>` : ''}
     ${!S.mag && estAdmin() ? '<p class="muted small">Pour créer une commande, choisissez d\'abord un magasin en haut de l\'écran.</p>' : ''}
     ${cmds.length ? cmds.map(c => `<div class="card panel" style="margin-bottom:12px">
@@ -753,11 +760,46 @@ VUES.reappro = async v => {
       <ul>${(parCmd[c.id] || []).map(l => `<li>${qte(l.quantite)} × ${esc(nomProduit(l.produit_id))}</li>`).join('')}</ul>
       ${c.note ? `<p class="small">📝 ${esc(c.note)}</p>` : ''}
       ${c.reponse ? `<p class="small"><b>Réponse de l'administration :</b> ${esc(c.reponse)}</p>` : ''}
+      ${c.statut === 'livree' ? `<div class="small" style="background:#F9FAFB;border-radius:10px;padding:10px 12px;margin:8px 0"><b>Montant du stock livré : ${gnf(c.montant || 0)}</b> · Payé : ${gnf((c.montant || 0) - dette(c))} · <b style="color:${dette(c) ? 'var(--red)' : 'var(--green)'}">${dette(c) ? 'Reste à payer : ' + gnf(dette(c)) : 'Soldé'}</b>
+        ${(payeDe[c.id] || []).map(x => `<br>${dt(x.created_at)} · ${gnf(x.montant)} · ${MODES[x.mode] || x.mode}${x.note ? ' · ' + esc(x.note) : ''}${estAdmin() ? ` <button class="linkbtn" data-cs-delpay="${x.id}">annuler</button>` : ''}`).join('')}
+        ${Number(c.montant) === 0 ? '<br><span class="muted">Montant à 0 : certains articles n\'ont pas de prix.</span>' : ''}</div>` : ''}
       <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap">
         ${estAdmin() && c.statut === 'demandee' ? `<button class="btn btn-o btn-s" data-cs-act="valider" data-id="${c.id}">Valider</button> <button class="btn btn-r btn-s" data-cs-act="refuser" data-id="${c.id}">Refuser</button>` : ''}
         ${c.statut === 'demandee' && c.demandeur_id === S.user.id ? `<button class="btn btn-l btn-s" data-cs-act="annuler" data-id="${c.id}">Annuler ma demande</button>` : ''}
+        ${estAdmin() && c.statut === 'livree' ? `${dette(c) ? `<button class="btn btn-o btn-s" data-cs-pay="${c.id}" data-reste="${dette(c)}">Enregistrer un paiement</button> ` : ''}<button class="btn btn-l btn-s" data-cs-montant="${c.id}" data-val="${c.montant || 0}">Modifier le montant</button>` : ''}
         ${c.statut === 'validee' ? `<button class="btn btn-o btn-s" data-cs-act="recue" data-id="${c.id}">Marchandise reçue (ajouter au stock)</button>` : ''}
       </div></div>`).join('') : '<div class="card empty"><p>Aucune commande de stock pour le moment.</p></div>'}`;
+};
+
+const CAT_CH = { transport: 'Transport', loyer: 'Loyer', electricite: 'Électricité', eau: 'Eau', salaire: 'Salaire', entretien: 'Entretien / réparation', fournitures: 'Fournitures', autre: 'Autre' };
+const STAT_CH = { demandee: 'En attente de validation', validee: 'Validée : paiement autorisé', refusee: 'Refusée', payee: 'Payée', annulee: 'Annulée' };
+const BADGE_CH = { demandee: 'b-nouvelle', validee: 'b-confirmee', refusee: 'b-alerte', payee: 'b-livree', annulee: 'b-annulee' };
+VUES.charges = async v => {
+  let ch;
+  try { ch = await q(filtreMag(sb.from('charges_magasin').select('*').order('id', { ascending: false }).limit(100))); }
+  catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) { v.innerHTML = '<div class="err">La gestion des charges n\'est pas encore installée : exécutez le fichier <b>supabase/charges.sql</b> dans Supabase.</div>'; return; } throw err; }
+  const debMois = new Date(); debMois.setDate(1); debMois.setHours(0, 0, 0, 0);
+  const aSortir = ch.filter(c => c.statut === 'validee'), attente = ch.filter(c => c.statut === 'demandee');
+  const moisPayees = ch.filter(c => c.statut === 'payee' && new Date(c.payee_at) >= debMois);
+  const totMois = moisPayees.reduce((t, c) => t + Number(c.montant), 0);
+  const parCat = {}; moisPayees.forEach(c => { parCat[c.categorie] = (parCat[c.categorie] || 0) + Number(c.montant); });
+  v.innerHTML = `<div class="head"><h1>Charges${S.mag ? ' · ' + esc(nomMagasin(S.mag)) : ''}</h1>${S.mag ? '<button class="btn btn-o" data-ch-new="1">+ Nouvelle charge</button>' : ''}</div>
+    <p class="muted small">Aucune charge ne se paie sans la validation de l'administrateur : le vendeur fait sa demande, attend la validation, puis sort l'argent.</p>
+    ${!S.mag && estAdmin() ? '<p class="muted small">Pour créer une charge, choisissez d\'abord un magasin en haut de l\'écran.</p>' : ''}
+    ${estAdmin() && attente.length ? `<div class="card panel" style="margin-bottom:16px;border-left:4px solid var(--orange)"><b>${attente.length} charge${attente.length > 1 ? 's' : ''} à valider</b> · ${gnf(attente.reduce((t, c) => t + Number(c.montant), 0))}</div>` : ''}
+    ${aSortir.length ? `<div class="card panel" style="margin-bottom:16px;border-left:4px solid var(--blue)"><b>${estAdmin() ? 'Validées, pas encore payées' : 'Vous pouvez sortir'} : ${gnf(aSortir.reduce((t, c) => t + Number(c.montant), 0))}</b></div>` : ''}
+    <div class="card panel" style="margin-bottom:16px"><h2>Charges payées ce mois : ${gnf(totMois)}</h2>${Object.keys(parCat).length ? `<p class="small muted">${Object.keys(parCat).map(k => esc(CAT_CH[k] || k) + ' : ' + gnf(parCat[k])).join(' · ')}</p>` : '<p class="small muted">Aucune charge payée ce mois-ci.</p>'}</div>
+    ${ch.length ? ch.map(c => `<div class="card panel" style="margin-bottom:12px">
+      <h3>${esc(CAT_CH[c.categorie] || c.categorie)} · ${gnf(c.montant)} <span class="badge ${BADGE_CH[c.statut]}">${STAT_CH[c.statut]}</span>${!S.mag ? ` <span class="muted small">${esc(nomMagasin(c.magasin_id))}</span>` : ''}</h3>
+      <p>${esc(c.motif)}</p>
+      <p class="muted small">Demandée le ${dt(c.created_at)} par ${esc(nomVendeur(c.demandeur_id))}${c.payee_at ? ' · payée le ' + dt(c.payee_at) : ''}</p>
+      ${c.reponse ? `<p class="small"><b>Réponse de l'administration :</b> ${esc(c.reponse)}</p>` : ''}
+      ${c.statut === 'validee' ? `<p class="small" style="color:var(--blue);font-weight:700">Autorisé par l'administration : vous pouvez sortir ${gnf(c.montant)}.</p>` : ''}
+      <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap">
+        ${estAdmin() && c.statut === 'demandee' ? `<button class="btn btn-o btn-s" data-ch-act="valider" data-id="${c.id}">Valider</button> <button class="btn btn-r btn-s" data-ch-act="refuser" data-id="${c.id}">Refuser</button>` : ''}
+        ${c.statut === 'demandee' && c.demandeur_id === S.user.id ? `<button class="btn btn-l btn-s" data-ch-act="annuler" data-id="${c.id}">Annuler ma demande</button>` : ''}
+        ${c.statut === 'validee' ? `<button class="btn btn-o btn-s" data-ch-act="payee" data-id="${c.id}" data-mt="${c.montant}">J'ai payé (argent sorti)</button>` : ''}
+      </div></div>`).join('') : '<div class="card empty"><p>Aucune charge pour le moment.</p></div>'}`;
 };
 
 VUES.magasins = async v => {
@@ -1302,6 +1344,51 @@ document.addEventListener('click', async e => {
         toast('Commande envoyée à l\'administration'); afficher();
       }, 'Envoyer la commande');
     $('#csRech').addEventListener('input', ev => { const k = norm(ev.target.value.trim()); document.querySelectorAll('.cs-l').forEach(r => { r.style.display = !k || r.dataset.n.includes(k) ? '' : 'none'; }); });
+  }
+  else if (d.csPay) {
+    dialogue('Paiement du stock livré · commande n°' + esc(d.csPay),
+      `<p class="small muted">Reste à payer : <b>${gnf(Number(d.reste))}</b></p>
+       <div class="field"><label for="pyMt">Montant versé par le vendeur (GNF)</label><input id="pyMt" type="number" min="1" step="any" inputmode="numeric" value="${esc(d.reste)}" required></div>
+       <div class="field"><label for="pyMode">Mode de paiement</label><select id="pyMode"><option value="especes">Espèces</option><option value="orange_money">Orange Money</option><option value="virement">Virement</option><option value="autre">Autre</option></select></div>
+       <div class="field"><label for="pyNote">Note (facultatif)</label><input id="pyNote" placeholder="Ex. versement du samedi"></div>`,
+      async () => {
+        const mt = Number(val('pyMt')); if (!(mt > 0)) throw new Error('Montant invalide.');
+        if (mt > Number(d.reste) && !confirm('Ce montant dépasse le reste à payer (' + gnf(Number(d.reste)) + '). Enregistrer quand même ?')) return;
+        await q(sb.from('paiements_stock').insert({ commande_id: Number(d.csPay), montant: mt, mode: val('pyMode'), note: val('pyNote') || null, auteur_id: S.user.id }));
+        toast('Paiement enregistré'); afficher();
+      });
+  }
+  else if (d.csDelpay) {
+    if (!confirm('Annuler ce versement ? Le reste à payer sera recalculé.')) return;
+    await q(sb.from('paiements_stock').delete().eq('id', Number(d.csDelpay))); toast('Versement annulé'); afficher();
+  }
+  else if (d.csMontant) {
+    const t2 = prompt('Montant total du stock livré (GNF), commande n°' + d.csMontant + ' :', d.val); if (t2 === null) return;
+    const mt = Number(String(t2).replace(/[^\d.]/g, '')); if (!(mt >= 0) || t2.trim() === '') { toast('Montant invalide', true); return; }
+    await q(sb.from('commandes_stock').update({ montant: mt }).eq('id', Number(d.csMontant))); toast('Montant modifié'); afficher();
+  }
+  else if (d.chNew) {
+    dialogue('Nouvelle charge · ' + esc(nomMagasin(S.mag)),
+      `<div class="field"><label for="chCat">Type de charge</label><select id="chCat">${Object.keys(CAT_CH).map(k => `<option value="${k}">${esc(CAT_CH[k])}</option>`).join('')}</select></div>
+       <div class="field"><label for="chMotif">À quoi sert cet argent ? *</label><input id="chMotif" placeholder="Ex. transport de 50 sacs de ciment" required></div>
+       <div class="field"><label for="chMt">Montant (GNF) *</label><input id="chMt" type="number" min="1" step="any" inputmode="numeric" required></div>
+       <p class="small muted">Ne sortez pas l'argent avant la validation de l'administrateur.</p>`,
+      async () => {
+        const mt = Number(val('chMt')), motif = val('chMotif');
+        if (!motif) throw new Error('Indiquez à quoi sert cet argent.'); if (!(mt > 0)) throw new Error('Montant invalide.');
+        await q(sb.from('charges_magasin').insert({ magasin_id: S.mag, demandeur_id: S.user.id, categorie: val('chCat'), motif, montant: mt }));
+        toast('Demande envoyée à l\'administrateur'); afficher();
+      }, 'Envoyer pour validation');
+  }
+  else if (d.chAct) {
+    const id = Number(d.id), act = d.chAct; let upd;
+    if (act === 'valider') { const r = prompt('Message pour le vendeur (facultatif) :', ''); if (r === null) return; upd = { statut: 'validee', reponse: r.trim() || null }; }
+    else if (act === 'refuser') { const r = prompt('Motif du refus :', ''); if (r === null) return; upd = { statut: 'refusee', reponse: r.trim() || null }; }
+    else if (act === 'annuler') { if (!confirm('Annuler cette demande ?')) return; upd = { statut: 'annulee' }; }
+    else { if (!confirm('Confirmer que vous avez payé ' + gnf(Number(d.mt)) + ' ?')) return; upd = { statut: 'payee' }; }
+    t.disabled = true;
+    try { await q(sb.from('charges_magasin').update(upd).eq('id', id)); toast('Charge mise à jour'); afficher(); }
+    catch (err) { t.disabled = false; toast(erreur(err), true); }
   }
   else if (d.csAct) {
     const id = Number(d.id), act = d.csAct; let upd;
