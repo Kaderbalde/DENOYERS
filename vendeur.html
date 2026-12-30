@@ -313,7 +313,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['prix', 'Prix conseillé', 1], ['clients', 'Clients'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['versements', 'Suivi des versements'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['prix', 'Prix conseillé', 1], ['clients', 'Clients'],
   ['pro', 'Demandes pro', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -772,6 +772,61 @@ VUES.reappro = async v => {
         ${estAdmin() && c.statut === 'livree' ? `${dette(c) ? `<button class="btn btn-o btn-s" data-cs-pay="${c.id}" data-reste="${dette(c)}">Enregistrer un paiement</button> ` : ''}<button class="btn btn-l btn-s" data-cs-montant="${c.id}" data-val="${c.montant || 0}">Modifier le montant</button>` : ''}
         ${c.statut === 'validee' ? `<button class="btn btn-o btn-s" data-cs-act="recue" data-id="${c.id}">Marchandise reçue (ajouter au stock)</button>` : ''}
       </div></div>`).join('') : '<div class="card empty"><p>Aucune commande de stock pour le moment.</p></div>'}`;
+};
+
+VUES.versements = async v => {
+  let cmds;
+  try { cmds = await toutesLesLignes((a, b) => filtreMag(sb.from('commandes_stock').select('*').eq('statut', 'livree').order('id').range(a, b))); }
+  catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) { v.innerHTML = '<div class="err">Les commandes de stock ne sont pas encore installées : exécutez le fichier <b>supabase/commandes-stock.sql</b> puis <b>supabase/paiements-stock.sql</b> dans Supabase.</div>'; return; } throw err; }
+  let pays = [];
+  try { pays = await toutesLesLignes((a, b) => sb.from('paiements_stock').select('*').order('id').range(a, b)); }
+  catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) { v.innerHTML = '<div class="err">Les versements ne sont pas encore installés : exécutez le fichier <b>supabase/paiements-stock.sql</b> dans Supabase.</div>'; return; } throw err; }
+  const MODES = { especes: 'Espèces', orange_money: 'Orange Money', virement: 'Virement', autre: 'Autre' };
+  const ids = new Set(cmds.map(c => c.id)); pays = pays.filter(p => ids.has(p.commande_id));
+  const parCmd = {}; pays.forEach(p => (parCmd[p.commande_id] = parCmd[p.commande_id] || []).push(p));
+  const cmdDe = {}; cmds.forEach(c => { cmdDe[c.id] = c; });
+  const info = c => { const du = Number(c.montant || 0), verse = (parCmd[c.id] || []).reduce((t, x) => t + Number(x.montant), 0); return { du, verse, reste: Math.max(0, du - verse) }; };
+  const jours = c => Math.max(0, Math.floor((Date.now() - new Date(c.livree_at || c.created_at)) / 864e5));
+  const d1 = d => new Date(d).toLocaleDateString('fr-FR');
+  const parMag = {};
+  cmds.forEach(c => {
+    const i = info(c), m = parMag[c.magasin_id] = parMag[c.magasin_id] || { livre: 0, verse: 0, reste: 0, nbNon: 0, dernier: null, plusAncienne: null };
+    m.livre += i.du; m.verse += i.verse; m.reste += i.reste;
+    if (i.reste > 0) { m.nbNon++; const j = jours(c); if (m.plusAncienne === null || j > m.plusAncienne) m.plusAncienne = j; }
+    (parCmd[c.id] || []).forEach(x => { if (!m.dernier || new Date(x.created_at) > new Date(m.dernier)) m.dernier = x.created_at; });
+  });
+  const nonSoldees = cmds.filter(c => info(c).reste > 0).sort((a, b) => jours(b) - jours(a));
+  const tot = Object.values(parMag).reduce((t, m) => ({ livre: t.livre + m.livre, verse: t.verse + m.verse, reste: t.reste + m.reste }), { livre: 0, verse: 0, reste: 0 });
+  const pct = tot.livre ? Math.round(Math.min(100, tot.verse / tot.livre * 100)) : 0;
+  const statut = m => m.reste === 0 ? ['b-ok', 'Soldé'] : m.verse > 0 ? ['b-nouvelle', 'Partiel'] : ['b-alerte', 'Impayé'];
+  const noms = id => (S.vendeurs || []).filter(p => p.magasin_id === id).map(p => p.nom).filter(Boolean).join(', ');
+  const mags = Object.keys(parMag).sort((a, b) => parMag[b].reste - parMag[a].reste);
+  const histo = [...pays].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const sansPrix = cmds.filter(c => Number(c.montant || 0) === 0).length;
+  v.innerHTML = `<div class="head"><h1>Suivi des versements${S.mag ? ' · ' + esc(nomMagasin(S.mag)) : ''}</h1>${histo.length ? '<button class="btn btn-l" id="vsCsv">Télécharger (CSV)</button>' : ''}</div>
+    <p class="muted small">Stock livré aux vendeurs et sommes versées à DENOYERS. Chaque versement s'enregistre dans l'onglet « Commandes de stock » ou ici, sur la commande concernée.</p>
+    ${!cmds.length ? '<div class="card empty"><p>Aucun stock livré pour le moment : rien à verser.</p></div>' : `
+    <div class="card panel" style="margin-bottom:16px;border-left:4px solid ${tot.reste ? 'var(--red)' : 'var(--green)'}"><b>${tot.reste ? `${nonSoldees.length} commande${nonSoldees.length > 1 ? 's' : ''} non soldée${nonSoldees.length > 1 ? 's' : ''} : ${gnf(tot.reste)} restent à verser` : 'Tous les versements sont à jour : le stock livré est entièrement payé.'}</b></div>
+    <div class="kpis"><div class="card kpi"><small>Stock livré</small><b>${gnf(tot.livre)}</b></div><div class="card kpi"><small>Déjà versé</small><b>${gnf(tot.verse)}</b></div><div class="card kpi ${tot.reste ? 'alert' : ''}"><small>Reste à verser</small><b>${gnf(tot.reste)}</b></div><div class="card kpi"><small>Part versée</small><b>${pct} %</b></div></div>
+    ${sansPrix ? `<p class="small muted">${sansPrix} commande${sansPrix > 1 ? 's livrées ont' : ' livrée a'} un montant à 0 (articles sans prix) : elle${sansPrix > 1 ? 's sont' : ' est'} comptée${sansPrix > 1 ? 's' : ''} comme soldée${sansPrix > 1 ? 's' : ''}.</p>` : ''}
+    <div class="card panel" style="margin-bottom:16px"><h2>Par magasin</h2><div class="tw"><table><tr><th>Magasin</th><th class="num">Livré</th><th class="num">Versé</th><th class="num">Reste</th><th>Dernier versement</th><th>Plus ancienne dette</th><th>État</th></tr>
+    ${mags.map(id => { const m = parMag[id], st = statut(m); return `<tr><td><b>${esc(nomMagasin(id))}</b>${noms(id) ? `<br><span class="muted small">${esc(noms(id))}</span>` : ''}</td><td class="num">${gnf(m.livre)}</td><td class="num">${gnf(m.verse)}</td><td class="num" style="font-weight:700;color:${m.reste ? 'var(--red)' : 'var(--green)'}">${gnf(m.reste)}</td><td>${m.dernier ? d1(m.dernier) : '<span class="muted">aucun</span>'}</td><td>${m.plusAncienne === null ? '—' : m.plusAncienne + ' j'}</td><td><span class="badge ${st[0]}">${st[1]}</span></td></tr>`; }).join('')}
+    </table></div></div>
+    <div class="card panel" style="margin-bottom:16px"><h2>Commandes à solder (${nonSoldees.length})</h2>${nonSoldees.length ? `<div class="tw"><table><tr><th>Commande</th>${!S.mag ? '<th>Magasin</th>' : ''}<th>Livrée le</th><th class="num">Montant</th><th class="num">Versé</th><th class="num">Reste</th><th></th></tr>
+    ${nonSoldees.map(c => { const i = info(c), j = jours(c); return `<tr><td>n°${c.id}</td>${!S.mag ? `<td>${esc(nomMagasin(c.magasin_id))}</td>` : ''}<td>${d1(c.livree_at || c.created_at)} <span class="small" style="color:${j >= 7 ? 'var(--red)' : 'var(--muted)'}">(${j} j)</span></td><td class="num">${gnf(i.du)}</td><td class="num">${gnf(i.verse)}</td><td class="num" style="font-weight:700;color:var(--red)">${gnf(i.reste)}</td><td>${estAdmin() ? `<button class="btn btn-o btn-s" data-cs-pay="${c.id}" data-reste="${i.reste}">Enregistrer un versement</button>` : ''}</td></tr>`; }).join('')}
+    </table></div><p class="small muted">En rouge : livrée depuis 7 jours ou plus.</p>` : '<p class="muted">Aucune commande à solder.</p>'}</div>
+    <div class="card panel"><h2>Historique des versements (${histo.length})</h2>${histo.length ? `<div class="tw"><table><tr><th>Date</th>${!S.mag ? '<th>Magasin</th>' : ''}<th>Commande</th><th class="num">Montant</th><th>Mode</th><th>Note</th><th>Enregistré par</th></tr>
+    ${histo.slice(0, 50).map(x => `<tr><td>${dt(x.created_at)}</td>${!S.mag ? `<td>${esc(nomMagasin((cmdDe[x.commande_id] || {}).magasin_id))}</td>` : ''}<td>n°${x.commande_id}</td><td class="num"><b>${gnf(x.montant)}</b></td><td>${MODES[x.mode] || esc(x.mode)}</td><td>${x.note ? esc(x.note) : ''}</td><td>${esc(nomVendeur(x.auteur_id))}</td></tr>`).join('')}
+    </table></div>${histo.length > 50 ? '<p class="small muted">50 derniers versements affichés ; le fichier CSV contient tout.</p>' : ''}` : '<p class="muted">Aucun versement enregistré pour le moment.</p>'}</div>`}`;
+  const bt = v.querySelector('#vsCsv');
+  if (bt) bt.onclick = () => {
+    const c = x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"';
+    const lignes = [['Date', 'Magasin', 'Commande', 'Montant (GNF)', 'Mode', 'Note'].map(c).join(';')]
+      .concat(histo.map(x => [new Date(x.created_at).toLocaleDateString('fr-FR'), nomMagasin((cmdDe[x.commande_id] || {}).magasin_id), x.commande_id, Math.round(Number(x.montant)), MODES[x.mode] || x.mode, x.note || ''].map(c).join(';')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'versements-denoyers.csv'; document.body.appendChild(a); a.click(); a.remove();
+  };
 };
 
 const CAT_CH = { transport: 'Transport', loyer: 'Loyer', electricite: 'Électricité', eau: 'Eau', salaire: 'Salaire', entretien: 'Entretien / réparation', fournitures: 'Fournitures', autre: 'Autre' };
