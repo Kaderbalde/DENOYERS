@@ -313,7 +313,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['versements', 'Suivi des versements'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['prix', 'Prix conseillé', 1], ['clients', 'Clients'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['versements', 'Suivi des versements'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['prix', 'Prix conseillé', 1], ['marche', 'Analyse du marché', 1], ['clients', 'Clients'],
   ['pro', 'Demandes pro', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -827,6 +827,150 @@ VUES.versements = async v => {
     a.href = URL.createObjectURL(new Blob(['\ufeff' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = 'versements-denoyers.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
+};
+
+/* ---------- Analyse du marché (administrateur) ---------- */
+const mkEv = (c, p) => p > 0 ? (() => { const e = Math.round((c - p) / p * 100); return `<span style="color:${e >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:700">${e > 0 ? '+' : ''}${e} %</span>`; })() : (c > 0 ? '<span class="muted small">nouveau</span>' : '—');
+const mkBarre = (pc, col) => `<div style="background:#E5E7EB;border-radius:6px;height:8px;min-width:80px"><div style="width:${Math.max(0, Math.min(100, Math.round(pc * 100)))}%;height:8px;border-radius:6px;background:${col || 'var(--orange)'}"></div></div>`;
+const mkJour = d => new Date(d).toLocaleDateString('fr-FR');
+const mkSomme = (liste, f) => liste.reduce((t, x) => t + (Number(f(x)) || 0), 0);
+
+async function mkVentes(per) {
+  const debut = new Date(); debut.setMonth(debut.getMonth() - 11); debut.setDate(1); debut.setHours(0, 0, 0, 0);
+  const ventes = await toutesLesLignes((a, b) => sb.from('ventes').select('ticket,magasin_id,produit_id,quantite,total,created_at').gte('created_at', debut.toISOString()).order('id').range(a, b));
+  const stocks = await toutesLesLignes((a, b) => sb.from('stocks').select('produit_id,quantite').order('produit_id').order('magasin_id').range(a, b));
+  const prod = Object.fromEntries(S.produits.map(p => [p.id, p]));
+  const t1 = Date.now() - per * 864e5, t0 = t1 - per * 864e5;
+  const cur = ventes.filter(l => new Date(l.created_at) >= t1), prev = ventes.filter(l => { const d = new Date(l.created_at); return d >= t0 && d < t1; });
+  const ca = mkSomme(cur, l => l.total), caP = mkSomme(prev, l => l.total);
+  const tk = new Set(); cur.forEach((l, i) => tk.add(l.ticket || 'l' + i));
+  const agg = (liste, cle) => { const o = {}; liste.forEach(l => { const k = cle(l); const x = o[k] = o[k] || { ca: 0, qte: 0 }; x.ca += Number(l.total) || 0; x.qte += Number(l.quantite) || 0; }); return o; };
+  const parCat = agg(cur, l => (prod[l.produit_id] || {}).categorie || 'autre'), parCatP = agg(prev, l => (prod[l.produit_id] || {}).categorie || 'autre');
+  const parProd = agg(cur, l => l.produit_id), parProdP = agg(prev, l => l.produit_id);
+  const parMag = agg(cur, l => l.magasin_id);
+  const top = Object.keys(parProd).sort((a, b) => parProd[b].ca - parProd[a].ca).slice(0, 10);
+  const stockDe = {}; stocks.forEach(s => { stockDe[s.produit_id] = (stockDe[s.produit_id] || 0) + Number(s.quantite || 0); });
+  const dorment = S.produits.filter(p => p.actif && (stockDe[p.id] || 0) > 0 && !parProd[p.id]).map(p => ({ p, q: stockDe[p.id], val: stockDe[p.id] * Number(p.prix_achat != null ? p.prix_achat : (p.prix || 0)) })).sort((a, b) => b.val - a.val);
+  const mois = []; for (let i = 0; i < 12; i++) { const d = new Date(debut.getFullYear(), debut.getMonth() + i, 1); mois.push({ cle: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), lib: d.toLocaleDateString('fr-FR', { month: 'short' }), ca: 0 }); }
+  ventes.forEach(l => { const d = new Date(l.created_at), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), m = mois.find(x => x.cle === k); if (m) m.ca += Number(l.total) || 0; });
+  const maxM = Math.max(1, ...mois.map(m => m.ca)), meilleur = mois.reduce((a, b) => b.ca > a.ca ? b : a, mois[0]);
+  const jours = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'], parJ = Array(7).fill(0);
+  cur.forEach(l => { parJ[new Date(l.created_at).getDay()] += Number(l.total) || 0; });
+  const maxJ = Math.max(1, ...parJ), jFort = parJ.indexOf(Math.max(...parJ));
+  const cats = Object.keys(parCat).sort((a, b) => parCat[b].ca - parCat[a].ca);
+  const html = !ventes.length ? '<div class="card empty"><p>Aucune vente enregistrée sur les 12 derniers mois.</p></div>' : `
+    <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px">
+      <div class="card panel"><div class="muted small">Ventes (${per} jours)</div><b style="font-size:20px">${gnf(ca)}</b></div>
+      <div class="card panel"><div class="muted small">Par rapport aux ${per} jours d'avant</div><b style="font-size:20px">${mkEv(ca, caP)}</b></div>
+      <div class="card panel"><div class="muted small">Tickets</div><b style="font-size:20px">${qte(tk.size)}</b></div>
+      <div class="card panel"><div class="muted small">Panier moyen</div><b style="font-size:20px">${tk.size ? gnf(ca / tk.size) : '—'}</b></div></div>
+    <div class="grid2" style="margin-bottom:16px">
+      <div class="card panel"><h2>Ce qui se vend, par catégorie</h2><div class="tw"><table><tr><th>Catégorie</th><th class="num">Ventes</th><th>Part</th><th class="num">Évolution</th></tr>
+        ${cats.map(k => `<tr><td><b>${esc(CATS[k] || k)}</b></td><td class="num">${gnf(parCat[k].ca)}</td><td>${mkBarre(ca ? parCat[k].ca / ca : 0)}<span class="small muted">${ca ? Math.round(parCat[k].ca / ca * 100) : 0} %</span></td><td class="num">${mkEv(parCat[k].ca, (parCatP[k] || {}).ca || 0)}</td></tr>`).join('')}</table></div></div>
+      <div class="card panel"><h2>Par magasin</h2>${Object.keys(parMag).length ? `<div class="tw"><table><tr><th>Magasin</th><th class="num">Ventes</th><th>Part</th></tr>
+        ${Object.keys(parMag).sort((a, b) => parMag[b].ca - parMag[a].ca).map(k => `<tr><td><b>${esc(nomMagasin(k))}</b></td><td class="num">${gnf(parMag[k].ca)}</td><td>${mkBarre(ca ? parMag[k].ca / ca : 0)}<span class="small muted">${ca ? Math.round(parMag[k].ca / ca * 100) : 0} %</span></td></tr>`).join('')}</table></div>` : '<p class="muted">Aucune vente sur la période.</p>'}</div></div>
+    <div class="card panel" style="margin-bottom:16px"><h2>Les 10 produits qui rapportent le plus</h2><div class="tw"><table><tr><th>Produit</th><th class="num">Quantité</th><th class="num">Ventes</th><th class="num">Évolution</th></tr>
+      ${top.map(k => `<tr><td><b>${esc(nomProduit(k))}</b><br><span class="muted small">${esc(CATS[(prod[k] || {}).categorie] || '')}</span></td><td class="num">${qte(parProd[k].qte)} <span class="muted small">${esc((prod[k] || {}).unite || '')}</span></td><td class="num">${gnf(parProd[k].ca)}</td><td class="num">${mkEv(parProd[k].ca, (parProdP[k] || {}).ca || 0)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Aucune vente sur la période.</td></tr>'}</table></div></div>
+    <div class="card panel" style="margin-bottom:16px"><h2>Ventes mois par mois</h2>
+      <div style="display:flex;align-items:flex-end;gap:6px;height:150px;margin:8px 0">${mois.map(m => `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%" title="${esc(m.lib)} : ${gnf(m.ca)}"><div style="width:100%;height:${Math.round(m.ca / maxM * 100)}%;min-height:${m.ca ? 3 : 0}px;background:${m === meilleur ? 'var(--orange)' : '#FDBA74'};border-radius:4px 4px 0 0"></div><span class="small muted">${esc(m.lib)}</span></div>`).join('')}</div>
+      <p class="small muted">Meilleur mois : <b>${esc(meilleur.lib)}</b>, ${gnf(meilleur.ca)}.</p></div>
+    <div class="grid2" style="margin-bottom:16px">
+      <div class="card panel"><h2>Jours les plus forts</h2>${jours.map((j, i) => `<div style="display:flex;align-items:center;gap:10px;margin:5px 0"><span style="width:90px;font-weight:${i === jFort ? 700 : 400}">${j}</span><div style="flex:1">${mkBarre(parJ[i] / maxJ, i === jFort ? 'var(--orange)' : '#FDBA74')}</div><span class="small muted" style="width:110px;text-align:right">${gnf(parJ[i])}</span></div>`).join('')}</div>
+      <div class="card panel"><h2>Produits qui dorment (${dorment.length})</h2><p class="small muted">En stock, aucune vente sur ${per} jours.${dorment.length ? ` Argent immobilisé : <b>${gnf(mkSomme(dorment, x => x.val))}</b> (au prix d'achat, sinon au prix de vente).` : ''}</p>
+        ${dorment.length ? `<div class="tw"><table><tr><th>Produit</th><th class="num">En stock</th><th class="num">Valeur</th></tr>${dorment.slice(0, 10).map(x => `<tr><td>${esc(x.p.nom)}</td><td class="num">${qte(x.q)}</td><td class="num">${gnf(x.val)}</td></tr>`).join('')}</table></div>` : '<p>Tous les produits en stock se sont vendus.</p>'}</div></div>`;
+  return { html };
+}
+
+async function mkClients(per) {
+  const clients = await toutesLesLignes((a, b) => sb.from('clients').select('*').order('telephone').range(a, b));
+  let tickets = [], tkOk = true;
+  try { const dep = new Date(Date.now() - per * 864e5).toISOString(); tickets = await toutesLesLignes((a, b) => sb.from('tickets').select('total,client_tel,created_at').gte('created_at', dep).order('created_at').range(a, b)); }
+  catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) tkOk = false; else throw err; }
+  const age = c => c.dernier_achat ? (Date.now() - new Date(c.dernier_achat)) / 864e5 : null;
+  const seg = { actifs: [], relancer: [], inactifs: [], jamais: [] };
+  clients.forEach(c => { const a = age(c); (a === null ? seg.jamais : a <= 30 ? seg.actifs : a <= 90 ? seg.relancer : seg.inactifs).push(c); });
+  const achat = clients.filter(c => Number(c.nb_achats) >= 1), reviennent = achat.filter(c => Number(c.nb_achats) >= 2);
+  const totTous = mkSomme(clients, c => c.total_achats);
+  const ca = mkSomme(tickets, t => t.total), ident = tickets.filter(t => t.client_tel);
+  const seuil = S.params && S.params.gros_achat_seuil ? Number(S.params.gros_achat_seuil) : 0;
+  const gros = seuil ? tickets.filter(t => Number(t.total) >= seuil) : [];
+  const wa = c => 'https://wa.me/' + esc(c.telephone);
+  const ligne = c => `<tr><td><b>${esc(c.nom || 'Sans nom')}</b><br><span class="muted small">${esc(telLisible(c.telephone))}</span></td><td class="num">${c.nb_achats}</td><td class="num">${gnf(c.total_achats)}</td><td>${c.dernier_achat ? mkJour(c.dernier_achat) : '—'}</td><td class="num"><a class="btn btn-g btn-s" target="_blank" rel="noopener" href="${wa(c)}">WhatsApp</a></td></tr>`;
+  const trier = l => [...l].sort((a, b) => Number(b.total_achats) - Number(a.total_achats));
+  const segs = [['Actifs', 'dernier achat il y a 30 jours ou moins', seg.actifs, 'b-ok'], ['À relancer', 'dernier achat entre 31 et 90 jours', seg.relancer, 'b-nouvelle'], ['Inactifs', 'plus d\'achat depuis plus de 90 jours', seg.inactifs, 'b-alerte'], ['Sans achat', 'fiche créée, aucun achat enregistré', seg.jamais, 'b-annulee']];
+  const html = !clients.length ? '<div class="card empty"><p>Aucun client enregistré pour le moment.</p></div>' : `
+    <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px">
+      <div class="card panel"><div class="muted small">Clients enregistrés</div><b style="font-size:20px">${qte(clients.length)}</b></div>
+      <div class="card panel"><div class="muted small">Actifs (30 jours)</div><b style="font-size:20px">${qte(seg.actifs.length)}</b></div>
+      <div class="card panel"><div class="muted small">Reviennent acheter</div><b style="font-size:20px">${achat.length ? Math.round(reviennent.length / achat.length * 100) : 0} %</b><div class="small muted">${reviennent.length} sur ${achat.length} ont acheté 2 fois ou plus</div></div>
+      ${tkOk ? `<div class="card panel"><div class="muted small">Achats avec fiche client (${per} j)</div><b style="font-size:20px">${tickets.length ? Math.round(ident.length / tickets.length * 100) : 0} %</b><div class="small muted">${ca ? Math.round(mkSomme(ident, t => t.total) / ca * 100) : 0} % du chiffre d'affaires</div></div>` : ''}
+      ${tkOk && seuil ? `<div class="card panel"><div class="muted small">Gros achats (≥ ${gnf(seuil)})</div><b style="font-size:20px">${ca ? Math.round(mkSomme(gros, t => t.total) / ca * 100) : 0} %</b><div class="small muted">du chiffre d'affaires, ${gros.length} ticket${gros.length > 1 ? 's' : ''}</div></div>` : ''}</div>
+    <div class="card panel" style="margin-bottom:16px"><h2>Où en sont les clients</h2><div class="tw"><table><tr><th>Groupe</th><th class="num">Clients</th><th class="num">Total acheté depuis le début</th><th>Part</th></tr>
+      ${segs.map(s => `<tr><td><span class="badge ${s[3]}">${s[0]}</span><br><span class="muted small">${s[1]}</span></td><td class="num">${qte(s[2].length)}</td><td class="num">${gnf(mkSomme(s[2], c => c.total_achats))}</td><td>${mkBarre(totTous ? mkSomme(s[2], c => c.total_achats) / totTous : 0)}</td></tr>`).join('')}</table></div></div>
+    <div class="card panel" style="margin-bottom:16px"><h2>Meilleurs clients</h2><div class="tw"><table><tr><th>Client</th><th class="num">Achats</th><th class="num">Total acheté</th><th>Dernier achat</th><th></th></tr>${trier(clients).slice(0, 10).map(ligne).join('')}</table></div></div>
+    <div class="card panel"><h2>À relancer en priorité</h2><p class="small muted">Clients qui achetaient mais n'ont rien pris depuis 31 à 90 jours, classés par montant acheté.</p>${seg.relancer.length ? `<div class="tw"><table><tr><th>Client</th><th class="num">Achats</th><th class="num">Total acheté</th><th>Dernier achat</th><th></th></tr>${trier(seg.relancer).slice(0, 10).map(ligne).join('')}</table></div>` : '<p class="muted">Aucun client à relancer pour le moment.</p>'}</div>`;
+  return { html };
+}
+
+async function mkConcurrents() {
+  let rel;
+  try { rel = await toutesLesLignes((a, b) => sb.from('concurrents_prix').select('*').order('id', { ascending: false }).range(a, b)); }
+  catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) return { html: '<div class="err">Les prix des concurrents ne sont pas encore installés : exécutez le fichier <b>supabase/concurrents.sql</b> dans Supabase, puis rechargez la page.</div>' }; throw err; }
+  const prod = Object.fromEntries(S.produits.map(p => [p.id, p]));
+  const limite = Date.now() - 90 * 864e5, dernier = {};
+  [...rel].sort((a, b) => new Date(b.releve_le) - new Date(a.releve_le) || b.id - a.id).forEach(r => {
+    if (new Date(r.releve_le) < limite) return;
+    const k = r.produit_id + '|' + r.concurrent.trim().toLowerCase(); if (!dernier[k]) dernier[k] = r;
+  });
+  const parProd = {}; Object.values(dernier).forEach(r => (parProd[r.produit_id] = parProd[r.produit_id] || []).push(r));
+  const lignes = Object.keys(parProd).filter(id => prod[id]).map(id => {
+    const l = parProd[id], moy = mkSomme(l, r => r.prix) / l.length, mini = Math.min(...l.map(r => Number(r.prix))), p = prod[id], notre = Number(p.prix) || 0;
+    const ecart = notre && moy ? (notre - moy) / moy * 100 : null;
+    return { p, l, moy, mini, notre, ecart, pos: ecart === null ? null : ecart > 3 ? 'plus' : ecart < -3 ? 'moins' : 'aligne', sousAchat: p.prix_achat != null && mini < Number(p.prix_achat) };
+  }).sort((a, b) => (b.ecart || 0) - (a.ecart || 0));
+  const nb = k => lignes.filter(x => x.pos === k).length;
+  const noms = [...new Set(rel.map(r => r.concurrent.trim()))].sort();
+  const POS = { plus: ['b-alerte', 'Plus cher'], aligne: ['b-confirmee', 'Aligné'], moins: ['b-ok', 'Moins cher'] };
+  const html = `
+    <p class="muted small">Notez ici les prix que vous voyez chez les concurrents. Pour chaque produit, on compare votre prix à la moyenne des derniers prix relevés (90 derniers jours, un prix par concurrent). Aligné = écart de 3 % ou moins.</p>
+    ${lignes.length ? `<div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px">
+      <div class="card panel"><div class="muted small">Produits suivis</div><b style="font-size:20px">${lignes.length}</b></div>
+      <div class="card panel"><div class="muted small">Plus chers que le marché</div><b style="font-size:20px;color:var(--red)">${nb('plus')}</b></div>
+      <div class="card panel"><div class="muted small">Alignés</div><b style="font-size:20px">${nb('aligne')}</b></div>
+      <div class="card panel"><div class="muted small">Moins chers</div><b style="font-size:20px;color:var(--green)">${nb('moins')}</b></div></div>
+    <div class="card panel" style="margin-bottom:16px"><h2>Vos prix face au marché</h2><div class="tw"><table><tr><th>Produit</th><th class="num">Votre prix</th><th>Concurrents</th><th class="num">Moyenne</th><th class="num">Écart</th><th>Position</th></tr>
+      ${lignes.map(x => `<tr><td><b>${esc(x.p.nom)}</b>${x.sousAchat ? '<br><span class="small" style="color:var(--red)">un concurrent vend sous votre prix d\'achat</span>' : ''}</td><td class="num">${gnf(x.notre)}</td><td class="small">${x.l.map(r => `${esc(r.concurrent)} : <b>${gnf(r.prix)}</b> <span class="muted">(${mkJour(r.releve_le)})</span>`).join('<br>')}</td><td class="num">${gnf(x.moy)}</td><td class="num" style="font-weight:700;color:${x.ecart > 3 ? 'var(--red)' : x.ecart < -3 ? 'var(--green)' : 'inherit'}">${x.ecart === null ? '—' : (x.ecart > 0 ? '+' : '') + String(Math.round(x.ecart * 10) / 10).replace('.', ',') + ' %'}</td><td>${x.pos ? `<span class="badge ${POS[x.pos][0]}">${POS[x.pos][1]}</span>` : ''}</td></tr>`).join('')}</table></div></div>` : '<div class="card empty"><p>Aucun prix de concurrent relevé sur les 90 derniers jours. Cliquez sur « + Relever un prix » pour commencer.</p></div>'}
+    ${rel.length ? `<div class="card panel"><h2>Derniers relevés</h2><div class="tw"><table><tr><th>Date</th><th>Produit</th><th>Concurrent</th><th class="num">Prix</th><th>Note</th><th></th></tr>
+      ${rel.slice(0, 30).map(r => `<tr><td>${mkJour(r.releve_le)}</td><td>${esc(nomProduit(r.produit_id))}</td><td>${esc(r.concurrent)}</td><td class="num"><b>${gnf(r.prix)}</b></td><td>${r.note ? esc(r.note) : ''}</td><td class="num"><button class="linkbtn" data-mk-del="${r.id}">supprimer</button></td></tr>`).join('')}</table></div></div>` : ''}`;
+  const bind = v => {
+    const ajout = $('#mkAdd'); if (ajout) ajout.onclick = () => dialogue('Relever le prix d\'un concurrent',
+      `<div class="field"><label for="mkProd">Produit</label><select id="mkProd" required>${S.produits.filter(p => p.actif).slice().sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map(p => `<option value="${esc(p.id)}">${esc(p.nom)}</option>`).join('')}</select></div>
+       <div class="field"><label for="mkConc">Concurrent</label><input id="mkConc" list="mkConcL" placeholder="Nom du magasin ou du marché" required><datalist id="mkConcL">${noms.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+       <div class="field"><label for="mkPrix">Prix relevé (GNF)</label><input id="mkPrix" type="number" min="1" step="any" inputmode="numeric" required></div>
+       <div class="field"><label for="mkDate">Date du relevé</label><input id="mkDate" type="date" value="${auj()}" max="${auj()}" required></div>
+       <div class="field"><label for="mkNote">Note (facultatif)</label><input id="mkNote" placeholder="Ex. prix en gros, promotion"></div>`,
+      async () => {
+        const prix = Number(val('mkPrix')); if (!(prix > 0)) throw new Error('Prix invalide.'); if (!val('mkConc')) throw new Error('Indiquez le concurrent.');
+        await q(sb.from('concurrents_prix').insert({ produit_id: val('mkProd'), concurrent: val('mkConc'), prix, releve_le: val('mkDate') || auj(), note: val('mkNote') || null, auteur_id: S.user.id }));
+        toast('Prix enregistré'); afficher();
+      });
+    v.querySelectorAll('[data-mk-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Supprimer ce relevé de prix ?')) return;
+      await q(sb.from('concurrents_prix').delete().eq('id', Number(b.dataset.mkDel))); toast('Relevé supprimé'); afficher();
+    });
+  };
+  return { html, bind };
+}
+
+VUES.marche = async v => {
+  if (!estAdmin()) { v.innerHTML = '<div class="card empty"><p>Réservé à l\'administrateur.</p></div>'; return; }
+  const vue = S.mkVue || 'ventes', per = Number(S.mkPer || 30);
+  const r = vue === 'clients' ? await mkClients(per) : vue === 'concurrents' ? await mkConcurrents() : await mkVentes(per);
+  v.innerHTML = `<div class="head"><h1>Analyse du marché</h1>${vue === 'concurrents' ? '<button class="btn btn-o" id="mkAdd">+ Relever un prix</button>' : `<select id="mkPer" aria-label="Période">${[30, 90, 180].map(n => `<option value="${n}"${n === per ? ' selected' : ''}>${n} derniers jours</option>`).join('')}</select>`}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">${[['ventes', 'Mes ventes'], ['clients', 'Mes clients'], ['concurrents', 'Prix des concurrents']].map(([id, t]) => `<button class="btn ${vue === id ? 'btn-o' : 'btn-l'} btn-s" data-mkv="${id}">${t}</button>`).join('')}</div>${r.html}`;
+  v.querySelectorAll('[data-mkv]').forEach(b => b.onclick = () => { S.mkVue = b.dataset.mkv; afficher(); });
+  const sel = $('#mkPer'); if (sel) sel.onchange = e => { S.mkPer = e.target.value; afficher(); };
+  if (r.bind) r.bind(v);
 };
 
 const CAT_CH = { transport: 'Transport', loyer: 'Loyer', electricite: 'Électricité', eau: 'Eau', salaire: 'Salaire', entretien: 'Entretien / réparation', fournitures: 'Fournitures', autre: 'Autre' };
