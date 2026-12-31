@@ -1020,7 +1020,7 @@ VUES.credits = async v => {
         <td style="white-space:nowrap">${c.reste ? `<button class="btn btn-o btn-s" data-cr-pay="${esc(c.cle)}">Enregistrer un règlement</button> ` : ''}<button class="btn btn-l btn-s" data-cr-det="${esc(c.cle)}">Détail</button>${c.reste && c.tel ? ` <a class="btn btn-g btn-s" target="_blank" rel="noopener" href="${wa(c)}">Rappel WhatsApp</a>` : ''}</td></tr>`).join('')}</table></div>
       <p class="small muted">En rouge : dette de 30 jours ou plus.</p>` : `<p class="muted">${tickets.length ? 'Aucun crédit en attente.' : 'Aucune vente à crédit pour le moment.'}</p>`}</div>
     ${sel ? `<div class="card panel"><h2>Détail : ${esc(nomC(sel))}</h2>
-      ${sel.tickets.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).map(t => { const x = tk(t); return `<div style="border-top:1px solid #E5E7EB;padding:10px 0"><b>Vente n° ${t.numero}</b> · ${mkJour(t.created_at)}${!S.mag ? ' · ' + esc(nomMagasin(t.magasin_id)) : ''} <span class="badge ${x.reste ? 'b-nouvelle' : 'b-ok'}">${x.reste ? 'Reste ' + gnf(x.reste) : 'Soldée'}</span><br><span class="small muted">Crédit ${gnf(x.total)} · réglé ${gnf(x.paye)}</span>
+      ${sel.tickets.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).map(t => { const x = tk(t); return `<div style="border-top:1px solid #E5E7EB;padding:10px 0"><b>Vente n° ${t.numero}</b> · ${mkJour(t.created_at)}${!S.mag ? ' · ' + esc(nomMagasin(t.magasin_id)) : ''} <span class="badge ${x.reste ? 'b-nouvelle' : 'b-ok'}">${x.reste ? 'Reste ' + gnf(x.reste) : 'Soldée'}</span>${x.reste ? ` <button class="btn btn-o btn-s" data-cr-pay1="${t.id}">Régler cette vente</button>` : ''}<br><span class="small muted">Crédit ${gnf(x.total)} · réglé ${gnf(x.paye)}</span>
         ${(regDe[t.id] || []).map(r => `<br><span class="small">${dt(r.created_at)} · <b>${gnf(r.montant)}</b> · ${MODES_CR[r.mode] || esc(r.mode)}${r.note ? ' · ' + esc(r.note) : ''} · ${esc(nomVendeur(r.auteur_id))}${estAdmin() ? ` <button class="linkbtn" data-cr-del="${r.id}">annuler</button>` : ''}</span>`).join('')}</div>`; }).join('')}</div>` : ''}`;
   $('#crRech').onchange = e => { S.crRech = e.target.value; afficher(); };
   $('#crTous').onchange = e => { S.crTous = e.target.checked; afficher(); };
@@ -1029,25 +1029,40 @@ VUES.credits = async v => {
     if (!confirm('Annuler ce règlement ? Le reste à payer sera recalculé.')) return;
     await q(sb.from('reglements_credit').delete().eq('id', Number(b.dataset.crDel))); toast('Règlement annulé'); afficher();
   });
-  v.querySelectorAll('[data-cr-pay]').forEach(b => b.onclick = () => {
-    const c = C[b.dataset.crPay]; if (!c) return;
-    dialogue('Règlement de crédit · ' + esc(nomC(c)),
-      `<p class="small muted">Reste à payer : <b>${gnf(c.reste)}</b>. Le montant sert d'abord à solder les ventes les plus anciennes.</p>
-       <div class="field"><label for="crMt">Montant payé par le client (GNF)</label><input id="crMt" type="number" min="1" max="${c.reste}" step="any" inputmode="numeric" value="${c.reste}" required></div>
+  // Règlement : tout le reste ou une partie ; sur toutes les ventes du client (les plus anciennes d'abord) ou sur une seule vente
+  const ouvrirReglement = (c, seul) => {
+    const cible = (seul ? c.tickets.filter(t => t.id === seul) : c.tickets.slice()).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).filter(t => tk(t).reste > 0);
+    const reste = cible.reduce((s, t) => s + tk(t).reste, 0); if (!reste) return;
+    const titre = seul ? 'Régler la vente n° ' + cible[0].numero + ' · ' + nomC(c) : 'Règlement de crédit · ' + nomC(c);
+    dialogue(esc(titre),
+      `<p class="small muted">${seul ? 'Reste à payer sur cette vente' : 'Reste à payer en tout'} : <b>${gnf(reste)}</b>.${seul ? '' : ' Le montant sert d\'abord à solder les ventes les plus anciennes.'}</p>
+       <div class="field"><label>Que paie le client ?</label>
+         <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="radio" name="crType" value="tout" checked> Tout le reste : ${gnf(reste)}</label>
+         <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="radio" name="crType" value="partie"> Une partie seulement</label></div>
+       <div class="field"><label for="crMt">Montant payé (GNF)</label><input id="crMt" type="number" min="1" max="${reste}" step="any" inputmode="numeric" value="${reste}" readonly required></div>
+       <p id="crApres" class="small" style="margin:0 0 8px"></p>
        <div class="field"><label for="crMode">Mode de paiement</label><select id="crMode">${Object.entries(MODES_CR).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
        <div class="field"><label for="crNote">Note (facultatif)</label><input id="crNote" placeholder="Ex. versement du samedi"></div>`,
       async () => {
-        let mt = Number(val('crMt')); if (!(mt > 0)) throw new Error('Montant invalide.');
-        if (mt > c.reste) throw new Error('Le montant dépasse le reste dû (' + gnf(c.reste) + ').');
+        let mt = Number(val('crMt')); if (!(mt > 0)) throw new Error('Indiquez le montant payé.');
+        if (mt > reste) throw new Error('Le montant dépasse le reste dû (' + gnf(reste) + ').');
         const rows = [];
-        for (const t of c.tickets.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at))) {
-          if (mt <= 0) break; const r = tk(t).reste; if (r <= 0) continue;
+        for (const t of cible) {
+          if (mt <= 0) break; const r = tk(t).reste;
           const part = Math.min(mt, r); rows.push({ ticket_id: t.id, montant: part, mode: val('crMode'), note: val('crNote') || null, auteur_id: S.user.id }); mt -= part;
         }
         await q(sb.from('reglements_credit').insert(rows));
-        toast('Règlement enregistré'); afficher();
+        toast(rows.reduce((s, r) => s + r.montant, 0) >= reste ? 'Crédit soldé' : 'Règlement partiel enregistré'); afficher();
       });
-  });
+    const mt = $('#crMt'), apres = () => { const n = Number(mt.value) || 0, r = reste - n; $('#crApres').innerHTML = n > reste ? '<span style="color:var(--red)">Le montant dépasse le reste dû.</span>' : r > 0 ? `Après ce paiement, il restera <b>${gnf(r)}</b> à payer.` : '<b style="color:var(--green)">Après ce paiement, le crédit sera soldé.</b>'; };
+    document.querySelectorAll('input[name="crType"]').forEach(r => r.onchange = () => {
+      const partie = document.querySelector('input[name="crType"]:checked').value === 'partie';
+      mt.readOnly = !partie; mt.value = partie ? '' : reste; if (partie) { mt.placeholder = 'Montant payé'; mt.focus(); } apres();
+    });
+    mt.oninput = apres; apres();
+  };
+  v.querySelectorAll('[data-cr-pay]').forEach(b => b.onclick = () => { const c = C[b.dataset.crPay]; if (c) ouvrirReglement(c); });
+  v.querySelectorAll('[data-cr-pay1]').forEach(b => b.onclick = () => { const c = C[S.crSel]; if (c) ouvrirReglement(c, b.dataset.crPay1); });
 };
 
 const CAT_CH = { transport: 'Transport', loyer: 'Loyer', electricite: 'Électricité', eau: 'Eau', salaire: 'Salaire', entretien: 'Entretien / réparation', fournitures: 'Fournitures', autre: 'Autre' };
