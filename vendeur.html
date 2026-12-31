@@ -313,7 +313,7 @@ function rendreMagasin() {
   }
 }
 const ONGLETS = [
-  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['versements', 'Suivi des versements'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['prix', 'Prix conseillé', 1], ['marche', 'Analyse du marché', 1], ['clients', 'Clients'],
+  ['tableau', 'Tableau de bord'], ['commandes', 'Commandes'], ['ventes', 'Ventes comptoir'], ['credits', 'Crédits clients'], ['stock', 'Stock'], ['reappro', 'Commandes de stock'], ['versements', 'Suivi des versements'], ['charges', 'Charges'], ['rentabilite', 'Rentabilité', 1], ['prix', 'Prix conseillé', 1], ['marche', 'Analyse du marché', 1], ['clients', 'Clients'],
   ['pro', 'Demandes pro', 1], ['tricycle', 'Tricycle', 1], ['magasins', 'Magasins', 1], ['vendeurs', 'Vendeurs', 1], ['produits', 'Produits & prix', 1]
 ];
 function rendreOnglets(nNouvelles) {
@@ -560,6 +560,7 @@ VUES.ventes = async v => {
     if (!S.ticket.length) return toast('Ajoutez au moins un produit au ticket', 1);
     const telSaisi = $('#vTel').value.trim();
     if (telSaisi && !normTel(telSaisi)) return toast('Numéro de téléphone invalide', 1);
+    if ($('#vPay').value === 'Crédit' && !telSaisi && !$('#vClient').value.trim()) return toast('Vente à crédit : indiquez au moins le nom ou le téléphone du client', 1);
     const b = $('#vValider'); b.disabled = true;
     try {
       const r = await rpc('enregistrer_vente', { p: { magasin_id: S.mag, client_tel: telSaisi || null, client_nom: $('#vClient').value.trim() || null, paiement: $('#vPay').value, utiliser_remise: !!(S.client && S.remise), lignes: S.ticket } });
@@ -971,6 +972,82 @@ VUES.marche = async v => {
   v.querySelectorAll('[data-mkv]').forEach(b => b.onclick = () => { S.mkVue = b.dataset.mkv; afficher(); });
   const sel = $('#mkPer'); if (sel) sel.onchange = e => { S.mkPer = e.target.value; afficher(); };
   if (r.bind) r.bind(v);
+};
+
+/* ---------- Crédits clients : suivi et règlements ---------- */
+const MODES_CR = { especes: 'Espèces', orange_money: 'Orange Money', mtn_money: 'MTN Mobile Money', virement: 'Virement', autre: 'Autre' };
+VUES.credits = async v => {
+  let tickets;
+  try { tickets = await toutesLesLignes((a, b) => filtreMag(sb.from('tickets').select('id,numero,total,client_nom,client_tel,magasin_id,created_at').eq('paiement', 'Crédit')).order('created_at').range(a, b)); }
+  catch (err) { throw err; }
+  let regs = [];
+  try { regs = await toutesLesLignes((a, b) => sb.from('reglements_credit').select('*').order('id').range(a, b)); }
+  catch (err) { if (/does not exist|schema cache|relation/i.test(erreur(err))) { v.innerHTML = '<div class="err">Le suivi des crédits n\'est pas encore installé : exécutez le fichier <b>supabase/credits-clients.sql</b> dans Supabase, puis rechargez la page.</div>'; return; } throw err; }
+  const ids = new Set(tickets.map(t => t.id)); regs = regs.filter(r => ids.has(r.ticket_id));
+  const regDe = {}; regs.forEach(r => (regDe[r.ticket_id] = regDe[r.ticket_id] || []).push(r));
+  const tk = t => { const paye = (regDe[t.id] || []).reduce((s, r) => s + Number(r.montant), 0), total = Number(t.total) || 0; return { paye, reste: Math.max(0, total - paye), total }; };
+  const cle = t => { const d = String(t.client_tel || '').replace(/\D/g, ''); return d ? 't:' + d : (t.client_nom ? 'n:' + t.client_nom.trim().toLowerCase() : 'x:' + t.magasin_id); };
+  const C = {};
+  tickets.forEach(t => {
+    const c = C[cle(t)] = C[cle(t)] || { cle: cle(t), nom: '', tel: '', tickets: [], total: 0, paye: 0, reste: 0, ancien: null };
+    const x = tk(t); c.tickets.push(t); c.total += x.total; c.paye += x.paye; c.reste += x.reste;
+    if (t.client_nom) c.nom = t.client_nom; if (t.client_tel) c.tel = t.client_tel;
+    if (x.reste > 0 && (!c.ancien || new Date(t.created_at) < new Date(c.ancien))) c.ancien = t.created_at;
+  });
+  const jours = d => Math.floor((Date.now() - new Date(d)) / 864e5);
+  const tous = S.crTous === true, rech = (S.crRech || '').trim().toLowerCase();
+  let liste = Object.values(C).filter(c => (tous || c.reste > 0) && (!rech || (c.nom || '').toLowerCase().includes(rech) || String(c.tel).includes(rech.replace(/\D/g, '') || '§')));
+  liste.sort((a, b) => b.reste - a.reste || (b.nom || '').localeCompare(a.nom || ''));
+  const dus = Object.values(C).filter(c => c.reste > 0), resteTot = dus.reduce((s, c) => s + c.reste, 0);
+  const debMois = new Date(); debMois.setDate(1); debMois.setHours(0, 0, 0, 0);
+  const regleMois = regs.filter(r => new Date(r.created_at) >= debMois).reduce((s, r) => s + Number(r.montant), 0);
+  const plusAncien = dus.reduce((m, c) => c.ancien && (m === null || new Date(c.ancien) < new Date(m)) ? c.ancien : m, null);
+  const nomC = c => c.nom || (c.tel ? telLisible(c.tel) : 'Client sans nom');
+  const sel = S.crSel && C[S.crSel] ? C[S.crSel] : null;
+  const wa = c => { const d = String(c.tel).replace(/\D/g, ''); const n = d.startsWith('224') ? d : '224' + d; return 'https://wa.me/' + n + '?text=' + encodeURIComponent('Bonjour ' + (c.nom || '') + ', il vous reste ' + gnf(c.reste) + ' à régler chez DENOYERS pour vos achats à crédit. Merci de passer nous voir. WhatsApp 628 70 83 70'); };
+  v.innerHTML = `<div class="head"><h1>Crédits clients${S.mag ? ' · ' + esc(nomMagasin(S.mag)) : ''}</h1></div>
+    <p class="muted small">Les ventes enregistrées avec le paiement « Crédit » restent dues jusqu'au règlement. Quand le client paie, même une partie, notez-le ici : le reste à payer se met à jour tout seul.</p>
+    <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px">
+      <div class="card panel" style="border-left:4px solid ${resteTot ? 'var(--red)' : 'var(--green)'}"><div class="muted small">Crédits à encaisser</div><b style="font-size:20px">${gnf(resteTot)}</b></div>
+      <div class="card panel"><div class="muted small">Clients qui doivent</div><b style="font-size:20px">${dus.length}</b></div>
+      <div class="card panel"><div class="muted small">Réglé ce mois-ci</div><b style="font-size:20px;color:var(--green)">${gnf(regleMois)}</b></div>
+      <div class="card panel"><div class="muted small">Plus ancienne dette</div><b style="font-size:20px">${plusAncien ? jours(plusAncien) + ' j' : '—'}</b></div></div>
+    <div class="card panel" style="margin-bottom:16px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <input id="crRech" placeholder="Chercher un client (nom ou téléphone)" value="${esc(S.crRech || '')}" style="flex:1;min-width:200px">
+      <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="crTous" ${tous ? 'checked' : ''}> Afficher aussi les crédits soldés</label></div>
+      ${liste.length ? `<div class="tw"><table><tr><th>Client</th><th class="num">Ventes</th><th class="num">Crédit total</th><th class="num">Réglé</th><th class="num">Reste</th><th>Depuis</th><th>État</th><th></th></tr>
+      ${liste.map(c => `<tr><td><b>${esc(nomC(c))}</b>${c.nom && c.tel ? `<br><span class="muted small">${esc(telLisible(c.tel))}</span>` : ''}</td><td class="num">${c.tickets.length}</td><td class="num">${gnf(c.total)}</td><td class="num">${gnf(c.paye)}</td><td class="num" style="font-weight:700;color:${c.reste ? 'var(--red)' : 'var(--green)'}">${gnf(c.reste)}</td><td>${c.reste && c.ancien ? `<span style="color:${jours(c.ancien) >= 30 ? 'var(--red)' : 'inherit'}">${jours(c.ancien)} j</span>` : '—'}</td><td><span class="badge ${c.reste === 0 ? 'b-ok' : c.paye > 0 ? 'b-nouvelle' : 'b-alerte'}">${c.reste === 0 ? 'Soldé' : c.paye > 0 ? 'Partiel' : 'Non réglé'}</span></td>
+        <td style="white-space:nowrap">${c.reste ? `<button class="btn btn-o btn-s" data-cr-pay="${esc(c.cle)}">Enregistrer un règlement</button> ` : ''}<button class="btn btn-l btn-s" data-cr-det="${esc(c.cle)}">Détail</button>${c.reste && c.tel ? ` <a class="btn btn-g btn-s" target="_blank" rel="noopener" href="${wa(c)}">Rappel WhatsApp</a>` : ''}</td></tr>`).join('')}</table></div>
+      <p class="small muted">En rouge : dette de 30 jours ou plus.</p>` : `<p class="muted">${tickets.length ? 'Aucun crédit en attente.' : 'Aucune vente à crédit pour le moment.'}</p>`}</div>
+    ${sel ? `<div class="card panel"><h2>Détail : ${esc(nomC(sel))}</h2>
+      ${sel.tickets.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).map(t => { const x = tk(t); return `<div style="border-top:1px solid #E5E7EB;padding:10px 0"><b>Vente n° ${t.numero}</b> · ${mkJour(t.created_at)}${!S.mag ? ' · ' + esc(nomMagasin(t.magasin_id)) : ''} <span class="badge ${x.reste ? 'b-nouvelle' : 'b-ok'}">${x.reste ? 'Reste ' + gnf(x.reste) : 'Soldée'}</span><br><span class="small muted">Crédit ${gnf(x.total)} · réglé ${gnf(x.paye)}</span>
+        ${(regDe[t.id] || []).map(r => `<br><span class="small">${dt(r.created_at)} · <b>${gnf(r.montant)}</b> · ${MODES_CR[r.mode] || esc(r.mode)}${r.note ? ' · ' + esc(r.note) : ''} · ${esc(nomVendeur(r.auteur_id))}${estAdmin() ? ` <button class="linkbtn" data-cr-del="${r.id}">annuler</button>` : ''}</span>`).join('')}</div>`; }).join('')}</div>` : ''}`;
+  $('#crRech').onchange = e => { S.crRech = e.target.value; afficher(); };
+  $('#crTous').onchange = e => { S.crTous = e.target.checked; afficher(); };
+  v.querySelectorAll('[data-cr-det]').forEach(b => b.onclick = () => { S.crSel = S.crSel === b.dataset.crDet ? null : b.dataset.crDet; afficher(); });
+  v.querySelectorAll('[data-cr-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Annuler ce règlement ? Le reste à payer sera recalculé.')) return;
+    await q(sb.from('reglements_credit').delete().eq('id', Number(b.dataset.crDel))); toast('Règlement annulé'); afficher();
+  });
+  v.querySelectorAll('[data-cr-pay]').forEach(b => b.onclick = () => {
+    const c = C[b.dataset.crPay]; if (!c) return;
+    dialogue('Règlement de crédit · ' + esc(nomC(c)),
+      `<p class="small muted">Reste à payer : <b>${gnf(c.reste)}</b>. Le montant sert d'abord à solder les ventes les plus anciennes.</p>
+       <div class="field"><label for="crMt">Montant payé par le client (GNF)</label><input id="crMt" type="number" min="1" max="${c.reste}" step="any" inputmode="numeric" value="${c.reste}" required></div>
+       <div class="field"><label for="crMode">Mode de paiement</label><select id="crMode">${Object.entries(MODES_CR).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
+       <div class="field"><label for="crNote">Note (facultatif)</label><input id="crNote" placeholder="Ex. versement du samedi"></div>`,
+      async () => {
+        let mt = Number(val('crMt')); if (!(mt > 0)) throw new Error('Montant invalide.');
+        if (mt > c.reste) throw new Error('Le montant dépasse le reste dû (' + gnf(c.reste) + ').');
+        const rows = [];
+        for (const t of c.tickets.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at))) {
+          if (mt <= 0) break; const r = tk(t).reste; if (r <= 0) continue;
+          const part = Math.min(mt, r); rows.push({ ticket_id: t.id, montant: part, mode: val('crMode'), note: val('crNote') || null, auteur_id: S.user.id }); mt -= part;
+        }
+        await q(sb.from('reglements_credit').insert(rows));
+        toast('Règlement enregistré'); afficher();
+      });
+  });
 };
 
 const CAT_CH = { transport: 'Transport', loyer: 'Loyer', electricite: 'Électricité', eau: 'Eau', salaire: 'Salaire', entretien: 'Entretien / réparation', fournitures: 'Fournitures', autre: 'Autre' };
