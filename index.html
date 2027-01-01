@@ -319,7 +319,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
 
 <div class="util"><div class="wrap">
   <span><span>🚚 Livraison à Conakry et à l'intérieur du pays</span><span>Paiement à la livraison</span></span>
-  <span><a href="#livraison">Livraison &amp; zones</a><a href="#contact">Aide</a><a href="#pro">Espace pro</a><a id="adminLink2" href="vendeur.html">Espace gestion</a></span>
+  <span><a href="#livraison">Livraison &amp; zones</a><a href="#magasins">Nos magasins</a><a href="#contact">Aide</a><a href="#pro">Espace pro</a><a id="adminLink2" href="vendeur.html">Espace gestion</a></span>
 </div></div>
 
 <header class="head"><div class="wrap">
@@ -598,7 +598,7 @@ footer .wrap{padding-top:46px;padding-bottom:22px;display:flex;flex-direction:co
   <div class="fcols">
     <div><span style="display:flex;align-items:center;gap:10px"><svg viewBox="0 0 100 110" width="36" height="40" aria-hidden="true" style="color:#fff"><use href="#dlogo"/></svg><b style="font-family:Montserrat,sans-serif;font-size:22px;font-weight:800">DENOYERS</b></span><span style="font-size:12px;letter-spacing:1.2px;color:#9CA3AF">MATÉRIAUX <span style="color:#FF7A00">•</span> RESTAURATION <span style="color:#FF7A00">•</span> AGRICULTURE <span style="color:#FF7A00">•</span> FORMATION</span><span data-address></span><span>Lun – Sam · 08h00 – 18h30</span></div>
     <div><b>Produits</b><a href="#ciment">Ciment</a><a href="#fer">Fer à béton</a><a href="#peinture">Peinture</a><a href="#tuyauterie">Tuyauterie</a><a href="#toiture">Tôles &amp; toiture</a><a href="#outillage">Outillage</a></div>
-    <div><b>Services</b><a href="#livraison">Livraison et zones</a><a href="#livraison">Intérieur du pays</a><a href="#packs">Packs chantier</a><a href="#pro">Espace pro</a><a href="#contact">Demande de devis</a></div>
+    <div><b>Services</b><a href="#livraison">Livraison et zones</a><a href="#livraison">Intérieur du pays</a><a href="#packs">Packs chantier</a><a href="#magasins">Nos magasins</a><a href="#pro">Espace pro</a><a href="#contact">Demande de devis</a></div>
     <div><b>Contact</b><span>Tél. : <span data-phone></span></span><a data-wa="Bonjour DENOYERS, je souhaite un renseignement." href="#">WhatsApp</a><a id="fbLink" href="#" target="_blank" rel="noopener" hidden>Facebook</a><a id="mapsLink2" href="#" target="_blank" rel="noopener">Voir sur Google Maps</a></div>
   </div>
   <div class="legal">
@@ -846,13 +846,14 @@ function route() {
   let page = h;
   if (CATS.some(c => c.id === h)) { if (currentCat !== h) currentBrand = ''; currentCat = h; page = 'catalogue'; }
   else if (h === 'catalogue') { currentCat = 'all'; }
+  const versMag = h === 'magasins'; if (versMag) page = 'contact';
   if (!PAGES.includes(page)) page = 'accueil';
   $$('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + page));
   if (page === 'catalogue') renderCatalogue(); else $$('.rayons a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + page));
   if (page === 'panier') renderCart();
   $$('.bottom-nav a[data-bn]').forEach(a => a.classList.toggle('on', a.dataset.bn === page));
   $('#rayons').classList.remove('open'); $('#burger').setAttribute('aria-expanded', 'false');
-  window.scrollTo(0, 0);
+  if (versMag && !$('#magList').hidden) $('#magList').scrollIntoView(); else window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 
@@ -1083,7 +1084,7 @@ function chargerDonnees() {
         if ($('#p-catalogue').classList.contains('on')) renderCatalogue();
         if ($('#p-panier').classList.contains('on')) renderCart();
       }
-      if (!m.error) { MAGASINS = m.data || []; renderMagasins(); }
+      if (!m.error) { MAGASINS = m.data || []; renderMagasins(); if (location.hash === '#magasins') route(); }
     } catch (x) { console.warn('Données en direct indisponibles', x); }
   };
   document.head.appendChild(s);
