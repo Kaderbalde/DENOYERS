@@ -1056,7 +1056,7 @@ function renderMagasins() {
   $('#oMagField').hidden = false;
   $('#oMag').innerHTML = '<option value="">Le plus proche (choisi par DENOYERS)</option>' + MAGASINS.map(m => `<option value="${m.id}">${esc(m.nom)}${m.adresse ? ' — ' + esc(m.adresse) : ''}</option>`).join('');
   $('#magList').hidden = false;
-  $('#magGrid').innerHTML = MAGASINS.map(m => `<div class="card pack"><h3 style="font-size:20px">${esc(m.nom)}</h3>${m.adresse ? `<span>📍 ${esc(m.adresse)}</span>` : ''}${m.telephone ? `<span>☎ ${esc(m.telephone)}</span>` : ''}<a class="btn btn-green" href="${waUrl('Bonjour ' + m.nom + ', je souhaite un renseignement.', m.whatsapp)}" target="_blank" rel="noopener">WhatsApp du magasin</a></div>`).join('');
+  $('#magGrid').innerHTML = MAGASINS.map(m => `<div class="card pack"><h3 style="font-size:20px">${esc(m.nom)}</h3>${m.adresse ? `<span>📍 ${esc(m.adresse)}</span>` : ''}${m.telephone ? `<span>☎ ${esc(m.telephone)}</span>` : ''}<a class="btn btn-green" href="${waUrl('Bonjour ' + m.nom + ', je souhaite un renseignement.', m.whatsapp)}" target="_blank" rel="noopener">WhatsApp du magasin</a>${m.latitude != null && m.longitude != null ? `<a class="btn btn-line" href="https://www.google.com/maps/search/?api=1&query=${m.latitude},${m.longitude}" target="_blank" rel="noopener">📍 Voir sur la carte</a>` : ''}</div>`).join('');
 }
 function chargerDonnees() {
   if (!CONFIG.supabaseUrl || !CONFIG.supabaseAnonKey) return;
@@ -1067,7 +1067,7 @@ function chargerDonnees() {
       SB = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, { auth: { persistSession: false } });
       const [p, m, f, mq] = await Promise.all([
         SB.from('produits').select('*').eq('actif', true).order('rang'),
-        SB.from('magasins').select('id,nom,adresse,telephone,whatsapp').eq('actif', true).order('nom'),
+        SB.from('magasins').select('*').eq('actif', true).order('nom'),
         SB.from('parametres').select('*').maybeSingle(),
         SB.from('marques').select('*').eq('actif', true).order('nom')
       ]);
